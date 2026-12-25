@@ -1,7 +1,9 @@
 // The visualizers. To add one, write a file like the others here and put it on this list.
 // It gets a kit of WebGL2 helpers once and returns a function that draws a frame:
 //   f.bands (64 notes, low to high), f.wave (512 points), f.bass, f.mid, f.treble, f.level, f.beat: how it sounds now
-//   f.colours: three colours of the cover; f.time, f.dt: seconds; f.width, f.height: pixels
+//   f.loud: 1 in the loudest part of the song, half of it where it sounds half as loud
+//   f.energy: 0 for calm music, 1 for the most lively, .5 in between; f.pace: how fast to move for it
+//   f.colours: three colours of the cover, stronger for lively music; f.time, f.dt: seconds; f.width, f.height: pixels
 //   f.fit: multiply x and y by it, and a circle stays a circle on any screen
 import { follow } from './sound.js';
 import { kit } from './gl.js';
@@ -16,7 +18,7 @@ export const visuals = [
 export const stage = (canvas, ask, calm, broken) => {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return null;
-  const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, colours: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], frames: 0 };
+  const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, cover: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], even: false, frames: 0 };
   let tools = null, draw = null, wanted = null, before = 0, timer = 0, late = 0, share = 1;
   const step = now => {
     timer = requestAnimationFrame(step);
@@ -30,10 +32,12 @@ export const stage = (canvas, ask, calm, broken) => {
     late = Math.max(0, late + (now - before > 24 && now - before < 200 ? 1 : -.5));
     if (late > 40 && share > .5) { share *= .8; late = 0; }
     before = now;
-    sound.frame(now, dt, f);
+    sound.frame(now, dt, f, f.even);
     if (f.quiet > 4) return; // paused: the picture has come to rest
     const slow = calm() ? .4 : 1;
-    f.dt = dt * slow; f.time += f.dt; f.width = w; f.height = h; f.fit = [Math.min(1, h / w), Math.min(1, w / h)]; f.frames++;
+    // The picture stays a little calmer than the music, so it goes with it and does not pull at the eye.
+    f.pace = .6 + .8 * f.energy; f.colours = f.cover.map(c => strengthen(c, .6 + .8 * f.energy));
+    f.dt = dt * slow; f.time += f.dt * f.pace; f.width = w; f.height = h; f.fit = [Math.min(1, h / w), Math.min(1, w / h)]; f.frames++;
     if (slow < 1) f.beat = 0;
     draw(f);
   };
@@ -66,6 +70,8 @@ const toRgb = ([L, a, b]) => {
   const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
   return [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s].map(v => Math.max(0, v));
 };
+// The same hue and lightness with more or less colour in it.
+const strengthen = (rgb, by) => { const [L, a, b] = toLab(rgb); return toRgb([L, a * by, b * by]); };
 /** Three colours from a cover: its own hues, made light enough to glow in the dark. */
 export const coloursOf = image => {
   const n = 24, c = Object.assign(document.createElement('canvas'), { width: n, height: n }).getContext('2d', { willReadFrequently: true });

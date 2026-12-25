@@ -21,10 +21,18 @@ const EARLY: f64 = 15.0;
 /// Seconds handed out around the place that is heard.
 const AROUND: (f64, f64) = (0.2, 2.0);
 
+/// The loudest part of a song is looked for in halves of a second, six of them together.
+const PIECE: usize = RATE as usize / 2;
+/// Before much of a song is known, its loudest part is taken to be this loud, in decibels.
+/// Each second that turns out quieter takes a tenth off.
+const LIKELY: f64 = -18.0;
+
 pub struct Tap {
     libraries: Vec<PathBuf>,
     dir: PathBuf,
     state: Mutex<(u32, Vec<Reading>)>,
+    /// What earlier readings of a song found, so a jump does not forget it.
+    known: Mutex<(String, Loudness)>,
 }
 
 /// One song being decoded, from `start` seconds on.
@@ -34,6 +42,36 @@ struct Reading {
     start: f64,
     file: PathBuf,
     mpv: Option<Mpv>,
+    measured: Loudness,
+}
+
+/// How loud the loudest three seconds of a song are, as far as it has been decoded.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Loudness {
+    /// Mean power, 1 for full scale.
+    most: f64,
+    pieces: usize,
+    last: [f64; 6],
+}
+
+impl Loudness {
+    fn add(&mut self, samples: &[u8]) {
+        let power: f64 = samples.chunks_exact(2).map(|b| (f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).powi(2)).sum();
+        self.last[self.pieces % 6] = power / (samples.len() / 2).max(1) as f64;
+        self.pieces += 1;
+        if self.pieces >= 6 {
+            self.most = self.most.max(self.last.iter().sum::<f64>() / 6.0);
+        }
+    }
+
+    fn with(self, other: Self) -> Self {
+        Loudness { most: self.most.max(other.most), pieces: self.pieces.max(other.pieces), last: self.last }
+    }
+
+    fn decibels(&self) -> f64 {
+        let likely = LIKELY - self.pieces as f64 * 0.05;
+        (10.0 * self.most.max(1e-10).log10()).max(likely).max(-50.0)
+    }
 }
 
 /// What the page gets: samples, and which place in the song is heard right now.
@@ -45,6 +83,8 @@ pub struct Chunk {
     pub position: f64,
     /// Place of the first sample, counted from the start of the song.
     pub first: u64,
+    /// The loudest part of the song so far known, in decibels below full scale.
+    pub loudest: f64,
     pub samples: Vec<u8>,
 }
 
@@ -82,13 +122,24 @@ impl Reading {
         )?;
         mpv.set("http-header-fields", headers)?;
         mpv.command(&["loadfile", url])?;
-        Ok(Reading { id, url: url.into(), start, file, mpv: Some(mpv) })
+        Ok(Reading { id, url: url.into(), start, file, mpv: Some(mpv), measured: Loudness::default() })
     }
 
     /// Seconds into the song that have been decoded.
     fn end(&self) -> f64 {
         let bytes = std::fs::metadata(&self.file).map_or(0, |m| m.len());
         self.start + (bytes / 2) as f64 / RATE
+    }
+
+    /// Measures what has been decoded since the last time.
+    fn measure(&mut self) {
+        let Ok(mut f) = File::open(&self.file) else { return };
+        let mut piece = vec![0; PIECE * 2];
+        if f.seek(SeekFrom::Start((self.measured.pieces * PIECE * 2) as u64)).is_ok() {
+            while f.read_exact(&mut piece).is_ok() {
+                self.measured.add(&piece);
+            }
+        }
     }
 
     fn has(&self, url: &str, position: f64) -> bool {
@@ -135,7 +186,7 @@ impl Tap {
     /// `dir` holds the temporary files; what an earlier run left there is removed.
     pub fn new(libraries: Vec<PathBuf>, dir: PathBuf) -> Self {
         let _ = std::fs::remove_dir_all(&dir);
-        Tap { libraries, dir, state: Mutex::default() }
+        Tap { libraries, dir, state: Mutex::default(), known: Mutex::default() }
     }
 
     /// Samples around the place that is heard. `after` is the end of what the caller has of `reading`.
@@ -160,9 +211,19 @@ impl Tap {
         }
         let current = readings.iter().rposition(|r| r.has(&heard.url, position)).unwrap_or(0);
         let id = readings[current].id;
-        readings.retain(|r| r.id == id || soon.is_some_and(|n| r.has(n, 0.0)));
+        // Between two songs the place is 0 for a moment, so what was prepared stays while it is still next.
+        readings.retain(|r| r.id == id || heard.next.as_deref().is_some_and(|n| r.has(n, 0.0)));
+        // The next song is measured as it comes in, so nothing waits for that when it starts.
+        readings.iter_mut().for_each(Reading::measure);
         let Some(r) = readings.iter().find(|r| r.id == id) else { return Ok(Chunk::default()) };
         r.pace(position);
+        let measured = r.measured;
+        let loudest = {
+            let mut known = self.known.lock().unwrap_or_else(|e| e.into_inner());
+            let all = if known.0 == heard.url { known.1.with(measured) } else { measured };
+            *known = (heard.url.clone(), all);
+            all.decibels()
+        };
         for other in readings.iter().filter(|r| r.id != id) {
             other.pace(0.0);
         }
@@ -171,11 +232,51 @@ impl Tap {
         // After a jump back, or when the song repeats, what the caller has is from another place.
         let from = if reading == id && after <= to + RATE as u64 { from.max(after) } else { from };
         let (first, samples) = r.samples(from, to);
-        Ok(Chunk { reading: id, playing: heard.playing, position, first, samples })
+        Ok(Chunk { reading: id, playing: heard.playing, position, first, loudest, samples })
     }
 
     /// Ends all reading; the files go too.
     pub fn close(&self) {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).1.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seconds(l: &mut Loudness, seconds: usize, size: i16) {
+        let piece: Vec<u8> = (0..PIECE).flat_map(|i| (if i % 2 == 0 { size } else { -size }).to_le_bytes()).collect();
+        (0..seconds * 2).for_each(|_| l.add(&piece));
+    }
+
+    #[test]
+    fn the_loudest_part_counts() {
+        let mut l = Loudness::default();
+        seconds(&mut l, 20, 1036); // -30 dB
+        assert!((l.decibels() + 20.0).abs() < 0.1, "a quiet start is not taken for the loudest part: {}", l.decibels());
+        seconds(&mut l, 5, 16384);
+        seconds(&mut l, 60, 1036);
+        assert!((l.decibels() + 6.0).abs() < 0.1, "{}", l.decibels());
+    }
+
+    #[test]
+    fn a_quiet_song_becomes_its_own_measure() {
+        let mut l = Loudness::default();
+        seconds(&mut l, 1, 1036);
+        assert!(l.decibels() > -19.0);
+        seconds(&mut l, 200, 1036);
+        assert!((l.decibels() + 30.0).abs() < 0.1, "{}", l.decibels());
+        let mut silence = Loudness::default();
+        seconds(&mut silence, 900, 0);
+        assert_eq!(silence.decibels(), -50.0);
+    }
+
+    #[test]
+    fn a_jump_keeps_what_was_known() {
+        let (mut before, mut after) = (Loudness::default(), Loudness::default());
+        seconds(&mut before, 10, 16384);
+        seconds(&mut after, 10, 1036);
+        assert!((after.with(before).decibels() + 6.0).abs() < 0.1);
     }
 }

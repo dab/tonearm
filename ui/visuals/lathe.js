@@ -39,6 +39,9 @@ void main() {
   let row = 0, part = 0, turn = 0, w = 0, h = 0;
 
   return f => {
+    // Loud music cuts high ridges, and calm music rounds them off between its neighbours.
+    const near = (1 - Math.min(1, 2 * f.energy)) / 3, b = f.bands, tall = 255 * f.loud;
+    const height = i => Math.min(255, tall * (b[i] * (1 - 2 * near) + near * (b[Math.max(0, i - 1)] + b[Math.min(BANDS - 1, i + 1)])));
     if (w !== f.width || h !== f.height) {
       w = f.width; h = f.height; picture.size(w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, smooth);
@@ -47,16 +50,16 @@ void main() {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, b);
       }
     }
-    for (let i = 0; i < BANDS; i++) bytes[i] = Math.max(part > 0 ? bytes[i] : 0, Math.min(255, f.bands[i] * 255));
-    part += f.dt * PACE;
+    for (let i = 0; i < BANDS; i++) bytes[i] = Math.max(part > 0 ? bytes[i] : 0, height(i));
+    part += f.dt * PACE * f.pace;
     gl.bindTexture(gl.TEXTURE_2D, past); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, BANDS, 1, gl.RED, gl.UNSIGNED_BYTE, bytes);
     while (part >= 1) {
       part -= 1; row = (row + 1) % RINGS;
-      for (let i = 0; i < BANDS; i++) bytes[i] = Math.min(255, f.bands[i] * 255);
+      for (let i = 0; i < BANDS; i++) bytes[i] = height(i);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, BANDS, 1, gl.RED, gl.UNSIGNED_BYTE, bytes);
     }
-    turn += f.dt * (.12 + .3 * f.level);
+    turn += f.dt * f.pace * (.12 + .3 * f.level);
     gl.bindFramebuffer(gl.FRAMEBUFFER, smooth); gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(none);

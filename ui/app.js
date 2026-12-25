@@ -1007,7 +1007,7 @@ const takeColours = () => {
   if (!stage || !src || coloured === src) return;
   coloured = src;
   const image = Object.assign(new Image(), { crossOrigin: 'anonymous', src });
-  image.decode().then(() => { if (coloured === src) stage.facts.colours = kinds.coloursOf(image); }, () => {});
+  image.decode().then(() => { if (coloured === src) stage.facts.cover = kinds.coloursOf(image); }, () => {});
 };
 const drawVisual = async () => {
   const on = visual.on && !!queue.length;
@@ -1026,6 +1026,7 @@ const drawVisual = async () => {
     await loadVisuals();
     stage ??= kinds.stage($('visual'), args => invoke('hear', args), () => still.matches, lostVisual);
     if (!stage) return noVisual();
+    stage.facts.even = !!localStorage.visualEven;
     takeColours();
     if (visual.on && !$('playing').hidden) await stage.show(visual.id);
   } catch (e) { console.error(e); noVisual(); }
@@ -1047,6 +1048,13 @@ const setVisual = change => {
   return drawVisual();
 };
 const stepVisual = async by => { const all = (await loadVisuals()).visuals, at = all.findIndex(v => v.id === visual.id); setVisual({ on: true, id: visual.on ? all[(at + by + all.length) % all.length].id : visual.id }); };
+// To compare: with this on, quiet and loud, calm and lively all look alike, as they did at first.
+const compareVisual = () => {
+  if (!visual.on) return;
+  localStorage.visualEven = localStorage.visualEven ? '' : 'yes';
+  if (stage) stage.facts.even = !!localStorage.visualEven;
+  say(localStorage.visualEven ? 'Old look: always the same strength' : 'New look: follows loudness and energy');
+};
 $('visual-switch').onclick = () => setVisual({ on: !visual.on });
 const visualMenu = async (x, top, bottom) => {
   await loadVisuals();
@@ -1183,6 +1191,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'f' && !e.repeat) setFill(!filling);
   if (!$('playing').hidden && queue.length) {
     if (e.key === 'v') setVisual({ on: !visual.on });
+    if (e.key === 'c' && !e.repeat) compareVisual();
     if (e.key === ',' || e.key === '.') stepVisual(e.key === '.' ? 1 : -1);
   }
   if (e.key === ' ' && !(byKeys && e.target.matches('button')) && queue.length) { e.preventDefault(); run('control', { action: 'toggle' }); }

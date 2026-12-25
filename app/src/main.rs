@@ -911,7 +911,7 @@ fn status(app: State<'_, App>) -> Status {
     app.engine.status()
 }
 
-/// For the visualizers: four numbers (reading, playing, position, place of the first sample),
+/// For the visualizers: five numbers (reading, playing, position, place of the first sample, loudest part),
 /// then the samples around the place that is heard, without those the page has already.
 #[tauri::command(async)]
 fn hear(app: State<'_, App>, reading: u32, after: f64) -> Reply<tauri::ipc::Response> {
@@ -919,8 +919,8 @@ fn hear(app: State<'_, App>, reading: u32, after: f64) -> Reply<tauri::ipc::Resp
         Some(heard) => app.tap.read(&heard, reading, after.max(0.0) as u64)?,
         None => Default::default(),
     };
-    let mut out = Vec::with_capacity(32 + c.samples.len());
-    for v in [c.reading as f64, f64::from(u8::from(c.playing)), c.position, c.first as f64] {
+    let mut out = Vec::with_capacity(40 + c.samples.len());
+    for v in [c.reading as f64, f64::from(u8::from(c.playing)), c.position, c.first as f64, c.loudest] {
         out.extend(v.to_le_bytes());
     }
     out.extend(c.samples);
