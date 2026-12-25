@@ -28,13 +28,14 @@ export const stage = (canvas, ask, calm, broken) => {
     const wide = canvas.clientWidth, high = canvas.clientHeight;
     if (!wide || !draw) return;
     const scale = Math.min(devicePixelRatio, 2, Math.sqrt(3.7e6 / (wide * high))) * share, w = Math.round(wide * scale), h = Math.round(high * scale);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const fresh = canvas.width !== w || canvas.height !== h; // a new size starts out black
+    if (fresh) { canvas.width = w; canvas.height = h; }
     const dt = Math.min(.05, Math.max(.001, (now - before) / 1000));
     late = Math.max(0, late + (now - before > 24 && now - before < 200 ? 1 : -.5));
     if (late > 40 && share > .5) { share *= .8; late = 0; }
     before = now;
     sound.frame(now, dt, f);
-    if (f.quiet > 4) return; // paused: the picture has come to rest
+    if (f.quiet > 4 && !fresh) return; // paused: the picture has come to rest
     const slow = calm() ? .4 : 1;
     // The picture stays a little calmer than the music, so it goes with it and does not pull at the eye.
     f.pace = .6 + .8 * f.energy; f.colours = f.cover.map(c => strengthen(c, .6 + .8 * f.energy));
