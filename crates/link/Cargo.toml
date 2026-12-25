@@ -1,0 +1,9 @@
+[package]
+name = "tonearm-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lets AI apps on this computer talk to a running Tonearm, over MCP"
+
+[dependencies]
+serde_json.workspace = true

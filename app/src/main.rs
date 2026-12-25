@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod settings;
 mod window;
 
@@ -41,18 +42,26 @@ struct App {
     place: Mutex<Option<(Place, Instant)>>,
     /// Held during a change to the queue, so that changes happen one by one.
     queue: Mutex<Current>,
+    /// Listens for AI apps while that is switched on.
+    ai: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
-/// The queue in use, and the way back from the last thing that was lost from it.
+/// The queue in use, and the way back from what was done to it.
 #[derive(Default)]
 struct Current {
     tracks: Vec<Track>,
     /// Put together by hand, so worth getting back when something else is played.
     edited: bool,
-    undo: Option<Undo>,
+    /// The last change first to be undone is at the end. The listener can go one step back;
+    /// what an AI app did can be undone step by step, down to where it began.
+    undo: Vec<Undo>,
+    /// How many of the last steps an AI app made.
+    by_ai: usize,
 }
 
 enum Undo {
+    /// An AI app put tracks here.
+    Added { at: usize, count: usize },
     /// Tracks were taken out here. Putting them back does not disturb the music.
     Removed { at: usize, tracks: Vec<Track> },
     /// The whole queue made way for another one, or was cleared.
@@ -68,10 +77,25 @@ struct QueueView {
 }
 
 impl Current {
+    /// Notes a change by the listener, and what it took away.
+    fn changed(&mut self, lost: Option<Undo>) {
+        self.undo = lost.into_iter().collect();
+        self.by_ai = 0;
+    }
+
+    fn changed_by_ai(&mut self, step: Undo) {
+        const MOST_STEPS: usize = 20;
+        if self.undo.len() == MOST_STEPS {
+            self.undo.remove(0);
+        }
+        self.undo.push(step);
+        self.by_ai = (self.by_ai + 1).min(self.undo.len());
+    }
+
     fn view(&self) -> QueueView {
         QueueView {
             tracks: self.tracks.clone(),
-            undo: self.undo.is_some(),
+            undo: !self.undo.is_empty(),
             shuffled: shuffle::is_on(&self.tracks),
         }
     }
@@ -588,7 +612,11 @@ async fn tracks(app: State<'_, App>, album: String) -> Reply<Vec<Track>> {
 }
 
 #[tauri::command(async)]
-fn play(app: State<'_, App>, mut tracks: Vec<Track>, index: usize, shuffled: bool) -> Reply<QueueView> {
+fn play(app: State<'_, App>, tracks: Vec<Track>, index: usize, shuffled: bool) -> Reply<QueueView> {
+    replace(&app, tracks, index, shuffled, false)
+}
+
+fn replace(app: &App, mut tracks: Vec<Track>, index: usize, shuffled: bool, by_ai: bool) -> Reply<QueueView> {
     let server = app.current()?;
     for t in &mut tracks {
         (t.picked, t.home) = (false, None);
@@ -601,8 +629,14 @@ fn play(app: State<'_, App>, mut tracks: Vec<Track>, index: usize, shuffled: boo
     let before = app.engine.status();
     app.engine.play(items(&server, &tracks)?, index)?;
     let old = std::mem::replace(&mut queue.tracks, tracks);
-    queue.undo = std::mem::take(&mut queue.edited).then_some(Undo::Replaced { tracks: old, at: before });
-    keep_queue(&app, &server, &queue);
+    let edited = std::mem::replace(&mut queue.edited, by_ai);
+    let old = Undo::Replaced { tracks: old, at: before };
+    if by_ai {
+        queue.changed_by_ai(old);
+    } else {
+        queue.changed(edited.then_some(old));
+    }
+    keep_queue(app, &server, &queue);
     Ok(queue.view())
 }
 
@@ -634,9 +668,10 @@ fn queue_shuffle(app: State<'_, App>, on: bool) -> Reply<QueueView> {
     if !on {
         queue.tracks.iter_mut().for_each(|t| t.home = None);
     }
-    if matches!(queue.undo, Some(Undo::Removed { .. })) {
-        queue.undo = None; // the place it came from is gone
+    while matches!(queue.undo.last(), Some(Undo::Removed { .. } | Undo::Added { .. })) {
+        queue.undo.pop(); // the place it was about is gone
     }
+    queue.by_ai = 0;
     keep_queue(&app, &server, &queue);
     Ok(queue.view())
 }
@@ -678,18 +713,22 @@ fn keep_queue(app: &App, server: &Server, now: &Current) {
 /// Adds tracks to play next, or at the end. Never starts or stops the music.
 /// Several picks for "next" play in the order they were made.
 #[tauri::command(async)]
-fn queue_add(app: State<'_, App>, mut tracks: Vec<Track>, next: bool) -> Reply<QueueView> {
+fn queue_add(app: State<'_, App>, tracks: Vec<Track>, next: bool) -> Reply<QueueView> {
+    add(&app, tracks, next, false)
+}
+
+fn add(app: &App, mut tracks: Vec<Track>, next: bool, by_ai: bool) -> Reply<QueueView> {
     let server = app.current()?;
     let mut queue = lock(&app.queue);
     let new = items(&server, &tracks)?;
     for t in &mut tracks {
         (t.picked, t.home) = (next, None);
     }
+    let (mut at, count) = (queue.tracks.len(), tracks.len());
     if queue.tracks.is_empty() {
         app.engine.restore(new, 0, 0.0)?;
         queue.tracks = tracks;
     } else {
-        let mut at = queue.tracks.len();
         if next {
             let after = app.engine.status().index.map_or(0, |i| i + 1).min(at);
             at = after + queue.tracks[after..].iter().take_while(|t| t.picked).count();
@@ -699,8 +738,12 @@ fn queue_add(app: State<'_, App>, mut tracks: Vec<Track>, next: bool) -> Reply<Q
         queue.tracks.splice(at..at, tracks);
     }
     queue.edited = true;
-    queue.undo = None;
-    keep_queue(&app, &server, &queue);
+    if by_ai {
+        queue.changed_by_ai(Undo::Added { at, count });
+    } else {
+        queue.changed(None);
+    }
+    keep_queue(app, &server, &queue);
     Ok(queue.view())
 }
 
@@ -714,7 +757,7 @@ fn queue_move(app: State<'_, App>, from: usize, to: usize) -> Reply<QueueView> {
         track.picked = false; // its place is now chosen by hand
         queue.tracks.insert(to, track);
         queue.edited = true;
-        queue.undo = None;
+        queue.changed(None);
         keep_queue(&app, &server, &queue);
     }
     Ok(queue.view())
@@ -728,10 +771,10 @@ fn queue_remove(app: State<'_, App>, index: usize) -> Reply<QueueView> {
         app.engine.remove(index)?;
         let track = queue.tracks.remove(index);
         queue.edited = true;
-        queue.undo = Some(Undo::Removed {
+        queue.changed(Some(Undo::Removed {
             at: index,
             tracks: vec![track],
-        });
+        }));
         keep_queue(&app, &server, &queue);
     }
     Ok(queue.view())
@@ -750,12 +793,12 @@ fn queue_clear(app: State<'_, App>) -> Reply<QueueView> {
         }
         let tracks = queue.tracks.split_off(next);
         queue.edited = true;
-        queue.undo = Some(Undo::Removed { at: next, tracks });
+        queue.changed(Some(Undo::Removed { at: next, tracks }));
     } else {
         app.engine.clear()?;
         let tracks = std::mem::take(&mut queue.tracks);
         queue.edited = false;
-        queue.undo = Some(Undo::Replaced { tracks, at: status });
+        queue.changed(Some(Undo::Replaced { tracks, at: status }));
     }
     keep_queue(&app, &server, &queue);
     Ok(queue.view())
@@ -764,25 +807,58 @@ fn queue_clear(app: State<'_, App>) -> Reply<QueueView> {
 /// Brings back what the last change took away.
 #[tauri::command(async)]
 fn queue_undo(app: State<'_, App>) -> Reply<QueueView> {
+    undo(&app)
+}
+
+fn undo(app: &App) -> Reply<QueueView> {
     let server = app.current()?;
     let mut queue = lock(&app.queue);
-    match queue.undo.take() {
+    match queue.undo.pop() {
+        // All of it was added: the queue was empty before.
+        Some(Undo::Added { at: 0, count }) if count >= queue.tracks.len() => {
+            app.engine.clear()?;
+            queue.tracks.clear();
+        }
+        Some(Undo::Added { at, count }) => {
+            for i in (at..(at + count).min(queue.tracks.len())).rev() {
+                app.engine.remove(i)?;
+                queue.tracks.remove(i);
+            }
+        }
         Some(Undo::Removed { at, tracks }) => {
             app.engine.insert(items(&server, &tracks)?, at)?;
             queue.tracks.splice(at..at, tracks);
         }
         Some(Undo::Replaced { tracks, at }) => {
-            app.engine.restore(items(&server, &tracks)?, at.index.unwrap_or(0), at.position)?;
-            if at.playing {
-                app.engine.toggle()?;
+            if tracks.is_empty() {
+                app.engine.clear()?;
+            } else {
+                app.engine.restore(items(&server, &tracks)?, at.index.unwrap_or(0), at.position)?;
+                if at.playing {
+                    app.engine.toggle()?;
+                }
             }
             queue.tracks = tracks;
         }
         None => return Ok(queue.view()),
     }
-    queue.edited = true;
-    keep_queue(&app, &server, &queue);
+    queue.by_ai = queue.by_ai.saturating_sub(1);
+    queue.edited = !queue.tracks.is_empty();
+    keep_queue(app, &server, &queue);
     Ok(queue.view())
+}
+
+/// Tells whether AI apps may use Tonearm, or changes it.
+#[tauri::command(async)]
+fn ai_apps(handle: AppHandle, app: State<'_, App>, on: Option<bool>) -> bool {
+    if let Some(on) = on {
+        let mut s = lock(&app.settings);
+        s.ai = on;
+        s.save();
+        drop(s);
+        ai::listen(&handle, on);
+    }
+    lock(&app.settings).ai
 }
 
 fn items(server: &Server, tracks: &[Track]) -> Result<Vec<Item>, plex::Error> {
@@ -796,17 +872,25 @@ fn items(server: &Server, tracks: &[Track]) -> Result<Vec<Item>, plex::Error> {
     tracks.iter().map(item).collect()
 }
 
+/// The queue as it is, after someone else changed it.
+#[tauri::command(async)]
+fn queue_now(app: State<'_, App>) -> QueueView {
+    lock(&app.queue).view()
+}
+
 /// Brings back the queue of last time, paused where it was. The output stays free until Play.
 #[tauri::command(async)]
 fn resume(app: State<'_, App>) -> Reply<QueueView> {
     let server = app.current()?;
+    // Held from the start: a change under way must not be read half saved.
+    let mut current = lock(&app.queue);
     let queue: Option<Queue> = load(&app.kept.join("queue.json"));
     let Some(queue) = queue.filter(|q| q.server == server.id && !q.tracks.is_empty()) else {
         return Ok(Current::default().view());
     };
     // Already there when only the page was loaded again.
     if lock(&app.place).as_ref().is_some_and(|(p, _)| p.queue == queue.id) {
-        return Ok(lock(&app.queue).view());
+        return Ok(current.view());
     }
     let place = load::<Place>(&app.kept.join("place.json"))
         .filter(|p| p.queue == queue.id && p.index < queue.tracks.len())
@@ -816,12 +900,11 @@ fn resume(app: State<'_, App>) -> Reply<QueueView> {
             position: 0.0,
             playing: false,
         });
-    let mut current = lock(&app.queue);
     app.engine.restore(items(&server, &queue.tracks)?, place.index, place.position)?;
     *current = Current {
         tracks: queue.tracks,
         edited: queue.edited,
-        undo: None,
+        ..Current::default()
     };
     *lock(&app.place) = Some((place, Instant::now()));
     Ok(current.view())
@@ -1069,7 +1152,10 @@ fn main() {
                 reading: tokio::sync::Mutex::new(()),
                 place: Mutex::new(None),
                 queue: Mutex::default(),
+                ai: Mutex::default(),
             });
+            let on = lock(&app.state::<App>().settings).ai;
+            ai::listen(app.handle(), on);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1098,6 +1184,8 @@ fn main() {
             queue_remove,
             queue_clear,
             queue_undo,
+            queue_now,
+            ai_apps,
             move_in_playlist,
             rename_playlist,
             delete_playlist,

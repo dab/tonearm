@@ -26,6 +26,8 @@ pub struct Settings {
     pub device: String,
     pub profiles: HashMap<String, Profile>,
     pub repeat: Repeat,
+    /// AI apps on this computer may use the library and the queue.
+    pub ai: bool,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -40,6 +42,7 @@ impl Default for Settings {
             device: SYSTEM_DEVICE.into(),
             profiles: HashMap::new(),
             repeat: Repeat::Off,
+            ai: false,
             path: PathBuf::new(),
         }
     }

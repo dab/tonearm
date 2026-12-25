@@ -21,14 +21,14 @@ pub struct Library {
     pub changed: Option<u64>,
     /// False while only the album list has been read.
     pub complete: bool,
-    artists: Vec<Artist>,
-    records: Vec<Record>,
+    pub(crate) artists: Vec<Artist>,
+    pub(crate) records: Vec<Record>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Record {
-    album: Album,
-    tracks: Vec<Track>,
+pub(crate) struct Record {
+    pub(crate) album: Album,
+    pub(crate) tracks: Vec<Track>,
     folder: String,
     size: u64,
     bitrate: Option<u32>,
@@ -52,7 +52,7 @@ pub struct Shown {
     pub issues: Vec<Issue>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Quality {
     Compressed,
@@ -300,9 +300,9 @@ pub struct Shelf {
     pub library: Library,
     pub albums: Vec<Shown>,
     /// What each song is searched by, with its record and place in it.
-    songs: Vec<(String, usize, usize)>,
+    pub(crate) songs: Vec<(String, usize, usize)>,
     /// Which record belongs to an album id.
-    records: HashMap<String, usize>,
+    pub(crate) records: HashMap<String, usize>,
 }
 
 impl Shelf {
@@ -431,10 +431,10 @@ fn join_versions(records: &[Record], albums: &mut [Shown]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn record(id: &str, title: &str, tracks: &[&str], codec: &str, bits: u32, size: u64) -> Record {
+    pub(crate) fn record(id: &str, title: &str, tracks: &[&str], codec: &str, bits: u32, size: u64) -> Record {
         let track = |t: &&str| Track {
             id: format!("{id}-{t}"),
             album_id: id.into(),
@@ -461,7 +461,7 @@ mod tests {
         }
     }
 
-    fn shelf(records: Vec<Record>) -> Shelf {
+    pub(crate) fn shelf(records: Vec<Record>) -> Shelf {
         Shelf::new(Library {
             version: VERSION,
             server: "s".into(),

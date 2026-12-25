@@ -1,0 +1,84 @@
+[
+  {
+    "name": "library_overview",
+    "title": "Look at the music library",
+    "description": "What the listener owns: how many albums and songs, the genres with album counts, albums per decade and the newest additions. Call this first when a request is about mood, genre or period. Many albums have no genre, so also search by artists that you know fit.",
+    "inputSchema": { "type": "object", "additionalProperties": false },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "search_library",
+    "title": "Search the music library",
+    "description": "Finds albums or songs the listener owns. Only what this returns can be played; never invent songs or ids. All filters must match. Several small searches, for instance one per fitting artist, work better than one broad search. With text the best matches come first; without it you get a random choice, different each time. The year is that of the edition, which may be a reissue: do not rely on year filters alone for a period, search its artists too.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "what": { "type": "string", "enum": ["albums", "songs"], "description": "What to find. Albums is the default." },
+        "text": { "type": "string", "description": "Words from the title, artist or album. All of them must be there, so use few." },
+        "artist": { "type": "string", "description": "Part of the artist's name" },
+        "genre": { "type": "string", "description": "Part of a genre's name, as in library_overview" },
+        "from_year": { "type": "integer" },
+        "to_year": { "type": "integer" },
+        "quality": { "type": "string", "enum": ["lossless", "hi-res"], "description": "At least this quality. Hi-res is better than CD." },
+        "order": { "type": "string", "enum": ["match", "random", "newest", "oldest", "added"], "description": "Newest and oldest go by year, added by when it came into the library." },
+        "per_artist": { "type": "integer", "minimum": 1, "description": "At most this many per artist, for variety" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "20 by default" }
+      }
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "album_songs",
+    "title": "List the songs of albums",
+    "description": "The songs of up to 10 albums in order, with their ids and lengths.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "albums": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 10, "description": "Album ids from search_library" } },
+      "required": ["albums"]
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "now_playing",
+    "title": "See what is playing",
+    "description": "The current song, whether it plays or is paused, and what comes next in the queue.",
+    "inputSchema": { "type": "object", "additionalProperties": false },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "add_to_queue",
+    "title": "Add to the queue",
+    "description": "Adds songs or whole albums to the queue, in the order given. This is the normal way to queue music: it never interrupts what is playing. When nothing was in the queue the music waits there, paused. The answer gives the total length and names what was not found.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 200, "description": "Song ids, or album ids for whole albums" },
+        "where": { "type": "string", "enum": ["end", "next"], "description": "At the end, the default, or right after the current song" }
+      },
+      "required": ["ids"]
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+  },
+  {
+    "name": "replace_queue",
+    "title": "Replace the queue and play",
+    "description": "Stops the current music, puts these songs in place of the whole queue and starts to play. Use this only when the listener asked to play something now or to start over; otherwise use add_to_queue. It can be undone.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 200, "description": "Song ids, or album ids for whole albums" } },
+      "required": ["ids"]
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false }
+  },
+  {
+    "name": "undo_queue_change",
+    "title": "Undo the last queue change",
+    "description": "Takes back your own last change to the queue. Call it again for the one before. Changes the listener made since are not touched.",
+    "inputSchema": { "type": "object", "additionalProperties": false },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+  }
+]

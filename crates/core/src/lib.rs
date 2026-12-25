@@ -1,5 +1,6 @@
 //! Everything Tonearm does that is not a user interface.
 
+pub mod ask;
 pub mod discover;
 pub mod engine;
 pub mod mpv;

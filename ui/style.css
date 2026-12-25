@@ -292,6 +292,12 @@ svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full 
 #menu label,#filters label{font-size:13px;color:var(--soft);padding-left:2px}
 #menu .quiet,#filters .quiet{justify-self:start;margin-left:-6px}
 #account{font-size:13px;margin-bottom:4px}
+#menu .switch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--ink)}
+.switch input{appearance:none;flex:none;margin:0;width:44px;height:26px;border-radius:99px;background:var(--soft);box-shadow:inset 0 1px 2px #0003;position:relative;transition:background .2s var(--out)}
+.switch input::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:var(--low);transition:transform .2s var(--out)}
+.switch input:checked{background:var(--accent)}.switch input:checked::before{transform:translateX(18px)}
+.switch input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#ai-text{font-size:13px;padding:0 2px;margin-bottom:6px}
 #accents{border:0;margin:4px 0 6px;padding:0;display:flex;justify-content:space-between}
 #accents legend{display:flex;justify-content:space-between;width:100%;padding:0 2px;margin-bottom:7px;font-size:13px;color:var(--soft)}
 #accents input{appearance:none;margin:0;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:light-dark(oklch(var(--day) var(--h)),oklch(var(--night) var(--h)));color:light-dark(#fff,oklch(.19 .035 var(--h)));box-shadow:inset 0 1px 0 #ffffff38,var(--low);transition:transform .2s var(--out)}

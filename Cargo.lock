@@ -4100,6 +4100,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "tonearm-core",
+ "tonearm-link",
  "uuid",
  "webview2-com",
 ]
@@ -4117,6 +4118,13 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "url",
+]
+
+[[package]]
+name = "tonearm-link"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

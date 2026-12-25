@@ -5,6 +5,7 @@
 A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Plex Pass needed.
 
 - `crates/core` – Plex access, queue and audio engine (libmpv), with no user interface code
+- `crates/link` – the small program through which AI apps reach a running Tonearm (MCP)
 - `app` – the desktop shell (Tauri 2)
 - `ui` – the interface: plain HTML, CSS and JavaScript, no build step
 
@@ -19,6 +20,7 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 - The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers. The menu offers six accents, 60 degrees of hue apart and equal in contrast; the greys lean with them. To add one, add a line to the list at the top of that file and a button in `ui/index.html`.
 - Albums that exist in several qualities show as one; the best complete version leads.
 - The only things ever changed on the server are playlists, and only when asked to.
+- AI apps on this computer can search the library, see what plays and fill the queue, once that is switched on in the menu. They come through a pipe of the same user, never over the network, and can use only songs that are in the library. What they change is announced and can be undone. They cannot reach the volume, the output, playlists or files, and get no address, sign-in or path.
 
 ## Build
 
@@ -36,6 +38,13 @@ Before sharing a built app, put the licenses of everything in it next to it. Wit
 
 ```
 node tools/licenses.mjs dist/Tonearm
+```
+
+The extension for the Claude desktop app is made from the link program. Install it there under Settings > Extensions. Other MCP apps can start `tonearm-link` themselves.
+
+```
+cargo build --release -p tonearm-link
+node tools/extension.mjs target/release dist/Tonearm
 ```
 
 ## Test

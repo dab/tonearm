@@ -15,6 +15,7 @@ const setAccent = name => {
   document.documentElement.dataset.accent = pick.value;
   $('accent-name').textContent = pick.title;
 };
+$('ai-apps').onchange = async e => { e.target.checked = await invoke('ai_apps', { on: e.target.checked }); };
 setAccent(localStorage.accent);
 $('accents').onchange = e => setAccent(localStorage.accent = e.target.value);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1224,9 +1225,12 @@ document.addEventListener('keydown', e => {
     listen('problem', e => say(e.payload)),
     listen('full', e => drawFull(e.payload)),
     listen('reading', e => reading(e.payload)),
+    // An AI app changed the queue. What it did is said and can be undone here too.
+    listen('queue', async e => { if (await changeQueue('queue_now')) say(e.payload, canUndo ? undoQueue : null); }),
   ]);
   drawOutput(await invoke('outputs'));
   drawRepeat(await invoke('repeat'));
+  $('ai-apps').checked = await invoke('ai_apps');
   await start();
 })();
 }
