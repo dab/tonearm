@@ -3,7 +3,7 @@
 <clipPath id="c"><rect width="1024" height="1024" rx="180"/></clipPath>
 <g clip-path="url(#c)">
 <rect width="1024" height="1024" fill="#d73817"/>
-<g transform="translate(330 560)"><circle r="470" fill="#fff"/><circle r="436" fill="#1c1414"/><circle r="150" fill="#d73817"/></g>
-<g transform="translate(800 216) rotate(20) scale(1.12)" fill="#fff" color="#fff"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="78"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g></g>
+<g transform="translate(330 560)"><circle r="446" fill="#fff"/><circle r="412" fill="#1c1414"/><circle r="150" fill="#d73817"/></g>
+<g transform="translate(884 210) rotate(9) scale(1.12)" fill="#fff" color="#fff"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="60"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g></g>
 </g>
 </svg>

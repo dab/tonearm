@@ -113,7 +113,7 @@ select:hover:enabled{background:var(--fill-more)}select:disabled{opacity:.5}opti
 .deck{position:absolute;left:0;top:calc(50% - var(--deck)/2);width:var(--deck);height:var(--deck);overflow:visible;stroke:none;pointer-events:none}
 .rim,.metal{fill:#fff;color:#fff}.mat{fill:var(--black)}.edge{fill:oklch(.33 .017 15)}.grooves{stroke:#ffffff1a;stroke-width:3}.light{fill:#ffffff17}.label{fill:var(--red)}.print{stroke:#fff;stroke-width:9;stroke-linecap:butt}.shade{fill:#000;color:#000;opacity:.28}.fine{stroke:var(--black);stroke-width:5;stroke-linecap:butt;opacity:.6}.deck use *{stroke-linecap:butt}
 /* It shows what goes on: the arm rests beside the record, and is on it, turning at 33⅓, while something is under way. */
-.swings{transform-origin:0 0;transform:rotate(-14deg);transition:transform .9s cubic-bezier(.5,0,.2,1)}.busy .swings{transform:rotate(20deg)}
+.swings{transform-origin:0 0;transform:rotate(-6deg);transition:transform .9s cubic-bezier(.5,0,.2,1)}.busy .swings{transform:rotate(7deg)}
 .turns{transform-origin:0 0;animation:turn 1.8s linear infinite paused}.busy .turns{animation-play-state:running}
 @keyframes turn{to{transform:rotate(360deg)}}
 .sign{position:absolute;top:32px;right:0;width:clamp(150px,19vw,236px);height:auto;background:light-dark(var(--black),var(--red));stroke:#fff;stroke-width:19;stroke-linecap:butt;stroke-linejoin:miter}
