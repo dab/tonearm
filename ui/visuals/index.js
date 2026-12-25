@@ -12,6 +12,7 @@ export const visuals = [
   { id: 'magnet', name: 'Magnet', load: () => import('./magnet.js') },
   { id: 'flow', name: 'Flow', load: () => import('./flow.js') },
   { id: 'lathe', name: 'Lathe', load: () => import('./lathe.js') },
+  { id: 'horizon', name: 'Horizon', load: () => import('./horizon.js') },
 ];
 
 /** Draws on this canvas. `ask` brings samples; `calm` tells whether to move less. */
