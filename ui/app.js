@@ -1005,6 +1005,7 @@ const keepLit = async () => {
 document.addEventListener('visibilitychange', () => keepLit());
 const drawFull = on => {
   full = on;
+  for (const e of handles) e.dataset.tauriDragRegion = on ? 'false' : 'deep'; // the whole screen has nowhere to go
   $('app').classList.toggle('full', on);
   const text = on ? 'Leave full screen' : 'Full screen';
   $('playing-full').setAttribute('aria-label', text);
@@ -1016,6 +1017,19 @@ const drawFull = on => {
 $('playing-full').onclick = () => setFull(!full);
 $('menu-full').onclick = () => { closeSheets(); setFull(!full); };
 $('visual-fill').onclick = () => setFill(!filling);
+
+// ---- The window: no title bar, so its buttons are here, and it is moved by any empty place at the top
+const handles = document.querySelectorAll('[data-tauri-drag-region=deep]');
+const frame = window.__TAURI__.window.getCurrentWindow();
+document.documentElement.classList.toggle('mac', /Mac/.test(navigator.userAgent)); // the system puts its own buttons there
+$('minimise').onclick = () => frame.minimize();
+$('maximise').onclick = () => frame.toggleMaximize();
+$('close').onclick = () => frame.close();
+const drawLarge = on => {
+  $('window').classList.toggle('large', on);
+  $('maximise').title = on ? 'Restore' : 'Maximise';
+  $('maximise').setAttribute('aria-label', $('maximise').title);
+};
 
 // ---- Visualizers: in the place of the cover, chosen as in Plexamp
 
@@ -1224,10 +1238,12 @@ document.addEventListener('keydown', e => {
     listen('devices', e => { out.devices = e.payload; drawOutput(); }),
     listen('problem', e => say(e.payload)),
     listen('full', e => drawFull(e.payload)),
+    listen('large', e => drawLarge(e.payload)),
     listen('reading', e => reading(e.payload)),
     // An AI app changed the queue. What it did is said and can be undone here too.
     listen('queue', async e => { if (await changeQueue('queue_now')) say(e.payload, canUndo ? undoQueue : null); }),
   ]);
+  drawLarge(await frame.isMaximized());
   drawOutput(await invoke('outputs'));
   drawRepeat(await invoke('repeat'));
   $('ai-apps').checked = await invoke('ai_apps');

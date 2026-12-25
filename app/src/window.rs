@@ -17,13 +17,17 @@ pub fn prepare(window: &WebviewWindow) {
     // Until the page is drawn the window has the colour the page will have.
     let light = matches!(window.theme(), Ok(Theme::Light));
     let _ = window.set_background_color(Some(if light { Color(254, 252, 252, 255) } else { Color(28, 20, 20, 255) }));
-    // The system can end full screen as well, so the page is told what really happened.
-    let (w, last) = (window.clone(), AtomicBool::new(false));
+    // The system can end full screen or make the window large as well, so the page is told what really happened.
+    let (w, last, last_large) = (window.clone(), AtomicBool::new(false), AtomicBool::new(false));
     window.on_window_event(move |event| {
         if let WindowEvent::Resized(_) = event {
             let full = w.is_fullscreen().unwrap_or(false);
             if last.swap(full, Ordering::Relaxed) != full {
                 let _ = w.emit("full", full);
+            }
+            let large = w.is_maximized().unwrap_or(false);
+            if last_large.swap(large, Ordering::Relaxed) != large {
+                let _ = w.emit("large", large);
             }
         }
     });

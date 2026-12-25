@@ -9,6 +9,7 @@
 <body>
 
 <main id="welcome" class="welcome" hidden>
+  <div class="handle" data-tauri-drag-region="deep"></div>
   <svg class="deck" viewBox="0 0 1024 1024" aria-hidden="true">
     <defs><g id="arm"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="34"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g></g></defs>
     <g transform="translate(330 560)"><circle r="470" class="rim"/><circle r="454" class="edge"/><circle r="430" class="mat"/><path d="M408 0a408 408 0 1 1-816 0a408 408 0 1 1 816 0M396 0a396 396 0 1 1-792 0a396 396 0 1 1 792 0M384 0a384 384 0 1 1-768 0a384 384 0 1 1 768 0M372 0a372 372 0 1 1-744 0a372 372 0 1 1 744 0M360 0a360 360 0 1 1-720 0a360 360 0 1 1 720 0M336 0a336 336 0 1 1-672 0a336 336 0 1 1 672 0M324 0a324 324 0 1 1-648 0a324 324 0 1 1 648 0M312 0a312 312 0 1 1-624 0a312 312 0 1 1 624 0M300 0a300 300 0 1 1-600 0a300 300 0 1 1 600 0M288 0a288 288 0 1 1-576 0a288 288 0 1 1 576 0M276 0a276 276 0 1 1-552 0a276 276 0 1 1 552 0M252 0a252 252 0 1 1-504 0a252 252 0 1 1 504 0M240 0a240 240 0 1 1-480 0a240 240 0 1 1 480 0M228 0a228 228 0 1 1-456 0a228 228 0 1 1 456 0M216 0a216 216 0 1 1-432 0a216 216 0 1 1 432 0" class="grooves"/><path d="M75.2 -161.3L181.7 -389.7A430 430 0 0 1 334.2 -270.6L138.3 -112A178 178 0 0 0 75.2 -161.3ZM-75.2 161.3L-181.7 389.7A430 430 0 0 1 -334.2 270.6L-138.3 112A178 178 0 0 0 -75.2 161.3Z" class="light"/><g class="turns"><circle r="146" class="label"/><path d="M-96-34H96M-96-58H20M-62 66H62" class="print"/></g><circle r="13" class="mat"/></g>
@@ -38,7 +39,7 @@
 </main>
 
 <div id="app" hidden>
-  <header>
+  <header data-tauri-drag-region="deep">
     <button id="back" class="icon" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <label id="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l4.500 4.500"/></svg><input id="search" type="search" placeholder="Find an artist, album or song" aria-label="Find an artist, album or song" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label>
     <div class="segments" id="tabs" role="group" aria-label="Browse by">
@@ -72,7 +73,7 @@
     </section>
   </main>
 
-  <section id="playing" aria-label="Now playing" hidden>
+  <section id="playing" aria-label="Now playing" data-tauri-drag-region="deep" hidden>
     <div id="ambient" aria-hidden="true"></div>
     <button id="playing-close" class="icon" aria-label="Back to the library" title="Back to the library"><svg viewBox="0 0 24 24"><path d="M5.500 9l6.500 6.500L18.500 9"/></svg></button>
     <button id="playing-full" class="icon" aria-label="Full screen" title="Full screen (F11)"><svg viewBox="0 0 24 24"><path class="off" d="M14 5h5v5M19 5l-5.500 5.500M10 19H5v-5M5 19l5.500-5.500"/><path class="on" d="M19 10h-5V5M14 10l5.500-5.500M5 14h5v5M10 14l-5.500 5.500"/></svg></button>
@@ -80,8 +81,8 @@
       <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-fill" class="icon" aria-label="Fill the screen" title="Fill the screen (F)"><svg viewBox="0 0 24 24"><path class="off" d="M5 9.500V5h4.500M14.500 5H19v4.500M19 14.500V19h-4.500M9.500 19H5v-4.500"/><path class="on" d="M9.500 5v4.500H5M19 9.500h-4.500V5M14.500 19v-4.500H19M5 14.500h4.500V19"/></svg></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" title="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
       <div id="playing-text"><h1 id="playing-title" tabindex="-1"></h1><button id="playing-artist" class="link"></button><button id="playing-album" class="link"></button></div>
     </div>
-    <aside id="queue" aria-label="Queue">
-      <div class="queue-head"><div><h2>Queue</h2><span id="queue-facts" class="soft"></span></div>
+    <aside id="queue" aria-label="Queue" data-tauri-drag-region="false">
+      <div class="queue-head" data-tauri-drag-region="deep"><div><h2>Queue</h2><span id="queue-facts" class="soft"></span></div>
         <button id="queue-undo" class="quiet" hidden>Undo</button><button id="queue-save" class="quiet" title="Save the queue as a playlist">Save</button><button id="queue-clear" class="quiet">Clear</button></div>
       <div id="queue-scroll">
         <p id="queue-empty" class="soft">Nothing here yet. Play an album, or use + next to a song.</p>
@@ -172,6 +173,12 @@
       <button id="queue-button" class="icon" aria-label="Queue" title="Queue" aria-expanded="false" aria-controls="playing"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/></svg></button>
     </div>
   </footer>
+</div>
+
+<div id="window" role="group" aria-label="Window">
+  <button id="minimise" class="icon" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 24 24"><path d="M7 12h10"/></svg></button>
+  <button id="maximise" class="icon" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 24 24"><rect class="off" x="7.500" y="7.500" width="9" height="9" rx="1.500"/><path class="on" d="M9.500 9.500V8A1.500 1.500 0 0 1 11 6.500h5A1.500 1.500 0 0 1 17.500 8v5a1.500 1.500 0 0 1-1.500 1.500h-1.500M8 9.500h5a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 16v-5A1.500 1.500 0 0 1 8 9.500z"/></svg></button>
+  <button id="close" class="icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M7.500 7.500l9 9M16.500 7.500l-9 9"/></svg></button>
 </div>
 
 <div id="notice" role="status" hidden><span id="notice-text"></span><button id="notice-undo" class="quiet" hidden>Undo</button><button id="notice-close" class="quiet">Dismiss</button></div>
