@@ -18,12 +18,18 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 
 Needs Rust, Node and the platform's C++ tools. libmpv is loaded at run time:
 
-- **Windows:** put `libmpv-2.dll` in `vendor/mpv/windows-x64` (from the "dev" builds listed on mpv.io)
+- **Windows:** put `libmpv-2.dll` in `vendor/mpv/windows-x64`, from an `mpv-dev-lgpl` build of [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases)
 - **macOS:** `brew install mpv` (not tested yet)
 - **Linux:** install your distribution's `libmpv2` package (not tested yet)
 
 ```
 npx @tauri-apps/cli@2 build --no-bundle
+```
+
+Before sharing a built app, put the licenses of everything in it next to it. With another build of libmpv, update `licenses/libmpv.txt` first.
+
+```
+node tools/licenses.mjs dist/Tonearm
 ```
 
 ## Test
@@ -43,3 +49,7 @@ cargo run --release -p tonearm-core --example check_library -- library.json
 ```
 
 Development builds use the stand-in server when `TONEARM_TEST_SERVER=http://127.0.0.1:32499` is set.
+
+## License
+
+[MIT](LICENSE). The font, Instrument Sans, is under the [SIL Open Font License](ui/fonts/LICENSE). Music plays through [libmpv](licenses/libmpv.txt), a separate file under the LGPL.

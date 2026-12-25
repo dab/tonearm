@@ -2,6 +2,7 @@
 name = "tonearm-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Plex access and audio engine, independent of any user interface"
 
 [dependencies]

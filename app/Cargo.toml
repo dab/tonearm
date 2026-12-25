@@ -2,6 +2,7 @@
 name = "tonearm"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "A minimal, bit-perfect music player for Plex"
 
 [build-dependencies]
