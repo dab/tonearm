@@ -59,6 +59,12 @@ fn has(all: &str, words: &[String]) -> bool {
     words.iter().all(|w| all.contains(w))
 }
 
+/// How closely a name fits: 0 when every word is there as a whole, 1 when words begin so, 2 when they only contain it.
+fn closeness(name: &str, words: &[String]) -> Option<u8> {
+    let one = |w: &String| name.split_whitespace().filter_map(|n| if n == w { Some(0) } else if n.starts_with(w.as_str()) { Some(1) } else { n.contains(w.as_str()).then_some(2) }).min();
+    words.iter().map(one).try_fold(0, |worst, w| Some(worst.max(w?)))
+}
+
 fn words(text: &str) -> Vec<String> {
     loose(text).split_whitespace().map(String::from).collect()
 }
@@ -136,26 +142,49 @@ impl Shelf {
                 && w.quality.is_none_or(|q| a.quality >= Some(q))
                 && (genre.is_empty() || a.album.genres.iter().any(|g| has(&loose(g), &genre)))
         };
+        // "Gas" is Gas when there is such an artist, and Club des Belugas only when there is none.
+        // The whole library decides, so that a filter by year does not let another in.
+        let nearest = if artist.is_empty() {
+            Some(0)
+        } else {
+            let names: HashSet<&str> = self.library.records.iter().flat_map(|r| r.tracks.iter().map(|t| t.artist.as_str()).chain([r.album.artist.as_str()])).collect();
+            names.into_iter().filter_map(|n| closeness(&loose(n), &artist)).min()
+        };
+        let is_artist = |name: &str| closeness(name, &artist).is_some_and(|c| Some(c) <= nearest);
         // Each find: how well it fits, its record, its song when songs are asked for, and whose it is.
-        let rank = |name: &str| if text.is_empty() || name.split_whitespace().eq(&text) { 0 } else if has(name, &text) { 1 } else { 2 };
+        let rank = |name: &str, all: &str| {
+            if text.is_empty() || name.split_whitespace().eq(&text) {
+                0
+            } else if closeness(name, &text) == Some(0) {
+                1
+            } else if closeness(all, &text) == Some(0) {
+                2
+            } else {
+                3
+            }
+        };
         let mut names = Vec::new();
         let mut found: Vec<(u8, usize, usize, String)> = Vec::new();
         for (i, (a, r)) in self.albums.iter().zip(&self.library.records).enumerate().filter(|(_, (a, _))| fits(a)) {
             let (title, by) = (loose(&a.album.title), loose(&a.album.artist));
             if w.what == What::Albums {
-                if has(&by, &artist) && has(&format!("{title}\n{by}"), &text) {
-                    found.push((rank(&title), i, 0, by));
+                let all = format!("{title}\n{by}");
+                // An album filed under another name is still theirs when most of its songs are.
+                let theirs = || r.tracks.iter().filter(|t| is_artist(&loose(&t.artist))).count() * 2 > r.tracks.len();
+                if (is_artist(&by) || theirs()) && has(&all, &text) {
+                    found.push((rank(&title, &all), i, 0, by));
                 }
                 continue;
             }
             for (j, t) in r.tracks.iter().enumerate().filter(|(_, t)| t.seconds >= 1.0) {
                 let who = if t.artist.is_empty() { by.clone() } else { loose(&t.artist) };
-                if !(has(&who, &artist) || has(&by, &artist)) {
+                if !(is_artist(&who) || is_artist(&by)) {
                     continue;
                 }
                 let name = loose(&t.title);
-                if has(&format!("{name}\n{who}\n{by}\n{title}"), &text) {
-                    found.push((rank(&name), i, j, who));
+                let all = format!("{name}\n{who}\n{by}\n{title}");
+                if has(&all, &text) {
+                    found.push((rank(&name, &all), i, j, who));
                     names.push(name);
                 }
             }
@@ -206,6 +235,8 @@ impl Shelf {
         let mut out = json!({ "total": total, "found": list });
         if total == 0 {
             out["hint"] = "Nothing in the library matches all of this. Try fewer words, only the artist, or no genre: many albums have none.".into();
+        } else if nearest != Some(0) {
+            out["note"] = "No artist here has this name. These names only contain a part of it, so check them before you use one.".into();
         }
         out
     }
@@ -288,6 +319,51 @@ mod tests {
         assert_eq!(ids(&find(json!({ "from_year": 1900 }))), ["1"]);
         assert_eq!(find(json!({ "what": "songs", "text": "dawn", "per_artist": 1 }))["found"].as_array().unwrap().len(), 1);
         assert!(find(json!({ "genre": "polka" }))["hint"].is_string());
+    }
+
+    fn by_artists(find: Value) -> Value {
+        let by = |id: &str, artist: &str, title: &str| {
+            let mut r = record(id, title, &["Dawn"], "flac", 16, 1);
+            r.album.artist = artist.into();
+            r.tracks[0].artist = artist.into();
+            r
+        };
+        let all = vec![by("1", "Club des Belugas", "Swop"), by("2", "Gas", "Pop"), by("3", "Lee Fields & the Expressions", "My World"), by("4", "Gas & Water", "Pipes")];
+        shelf(all).search(&serde_json::from_value(find).unwrap(), |_| 0)
+    }
+
+    #[test]
+    fn a_whole_name_wins_over_a_part_of_another() {
+        for what in ["albums", "songs"] {
+            let v = by_artists(json!({ "what": what, "artist": "gas" }));
+            assert_eq!((v["total"].as_u64(), v["note"].is_null()), (Some(2), true), "{v}");
+            assert!(!v.to_string().contains("Belugas"), "{v}");
+        }
+        // The artist is there, only not from that time: no other takes the place.
+        assert_eq!(by_artists(json!({ "artist": "gas", "from_year": 1990 }))["total"], 0);
+        // By text, whole words come first.
+        let v = by_artists(json!({ "text": "gas" }));
+        assert_eq!((v["total"].as_u64(), v["found"][2]["id"].as_str()), (Some(3), Some("1")), "{v}");
+    }
+
+    #[test]
+    fn an_album_is_found_by_who_plays_on_most_of_it() {
+        let mut other_name = record("1", "November", &["Dawn", "Dusk"], "flac", 16, 1);
+        let mut mixed = record("2", "Mixed", &["Rain", "Snow", "Hail"], "flac", 16, 1);
+        other_name.tracks.iter_mut().for_each(|t| t.artist = "Gas".into());
+        mixed.tracks[0].artist = "Gas".into();
+        let v = shelf(vec![other_name, mixed]).search(&serde_json::from_value(json!({ "artist": "gas" })).unwrap(), |_| 0);
+        assert_eq!(ids(&v), ["1"]);
+    }
+
+    #[test]
+    fn a_part_of_a_name_still_finds_it_and_says_so() {
+        let v = by_artists(json!({ "artist": "belug" }));
+        assert_eq!(ids(&v), ["1"]);
+        assert!(v["note"].is_string());
+        let v = by_artists(json!({ "artist": "The Field" }));
+        assert_eq!(ids(&v), ["3"]);
+        assert!(v["note"].is_string());
     }
 
     #[test]
