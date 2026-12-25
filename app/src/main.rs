@@ -1014,6 +1014,11 @@ fn main() {
                     };
                 }),
             )?;
+            // Until the page is drawn the window has the colour the page will have.
+            if let Some(window) = app.get_webview_window("main") {
+                let light = matches!(window.theme(), Ok(tauri::Theme::Light));
+                let _ = window.set_background_color(Some(if light { tauri::window::Color(254, 252, 252, 255) } else { tauri::window::Color(28, 20, 20, 255) }));
+            }
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device))?;
             engine.set_repeat(settings.repeat)?;

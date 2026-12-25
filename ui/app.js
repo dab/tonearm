@@ -10,6 +10,15 @@ const make = (tag, props = {}, ...children) => {
 };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const art = (path, size) => path ? `${convertFileSrc(path, 'art')}?${size}` : '';
+// Covers fade in when they have arrived, over an empty sleeve.
+document.addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.classList.add('in'); }, true);
+const setArt = (img, src) => {
+  if (img.getAttribute('src') === src) return;
+  img.classList.remove('in');
+  src ? img.src = src : img.removeAttribute('src');
+};
+const cover = src => make('span', { className: 'cover' }, make('img', { src, alt: '', loading: 'lazy', decoding: 'async' }));
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 const khz = rate => `${+(rate / 1000).toFixed(1)} kHz`;
 const codecName = c => /^pcm/i.test(c) ? 'WAV' : c.toUpperCase();
 
@@ -53,6 +62,7 @@ let connected = false, search = 0;
 // The first screen. It never leaves only one way forward: every choice is always there.
 const welcome = (text, { retry = false, signedIn = false } = {}) => {
   closeSheets();
+  showPlaying(false, null, false);
   $('app').hidden = true;
   $('welcome').hidden = false;
   $('welcome-text').textContent = text ?? intro;
@@ -293,8 +303,7 @@ const sorts = {
 
 const sleeve = a => {
   const b = make('button', { className: 'sleeve', title: `${a.title} – ${a.artist}` },
-    make('img', { src: art(a.art, 360), alt: '', loading: 'lazy', decoding: 'async' }),
-    make('b', { textContent: a.title }), make('small', { textContent: place.artist ? a.year ?? '' : a.artist }));
+    cover(art(a.art, 360)), make('b', { textContent: a.title }), make('small', { textContent: place.artist ? a.year ?? '' : a.artist }));
   b.onclick = () => enter({ album: a });
   b.oncontextmenu = e => menuAt(e, { name: a.title, list: () => call('tracks', { album: a.id }) });
   return b;
@@ -415,7 +424,7 @@ const showAlbum = async (a, scroll = 0) => {
   drawVersions(a);
   $('folder').hidden = !a.folder || !$('versions').hidden; // versions name their own folders
   $('folder').textContent = `On your server: ${a.folder}`;
-  $('album-art').src = art(a.art, 900);
+  setArt($('album-art'), art(a.art, 900));
   $('album-title').textContent = a.title;
   $('album-artist').textContent = a.artist;
   $('album-facts').textContent = a.year ?? '';
@@ -446,7 +455,7 @@ const showAlbum = async (a, scroll = 0) => {
   $('view').scrollTop = scroll;
 };
 const playFrom = async (list, index, shuffled = false) => {
-  if (await changeQueue('play', { tracks: list, index, shuffled }) && canUndo) say('Playing something else. Your queue can be brought back.', undoQueue);
+  if (await changeQueue('play', { tracks: list, index, shuffled }) && canUndo) sayQueue('Playing something else. Your queue can be brought back.');
 };
 // Changes the queue on the engine's side first, then shows the result. Meanwhile
 // status messages wait, or their index would be read in the wrong version of the queue.
@@ -455,6 +464,8 @@ const changeQueue = async (command, args) => {
   changing++;
   try { await setQueue(await call(command, args)); return true; } catch { return false; } finally { changing--; }
 };
+// With the queue in view the change speaks for itself, and Undo is right there.
+const sayQueue = text => { if ($('playing').hidden) say(text, undoQueue); };
 const undoQueue = () => { $('notice').hidden = true; return changeQueue('queue_undo'); };
 $('queue-undo').onclick = undoQueue;
 // The queue of last time, paused where it was.
@@ -466,26 +477,28 @@ const bringBack = async () => {
 const removeFromQueue = async i => {
   if (changing || i === status.index) return;
   const title = queue[i].title;
-  if (await changeQueue('queue_remove', { index: i })) say(`Removed “${title}”.`, undoQueue);
+  if (await changeQueue('queue_remove', { index: i })) sayQueue(`Removed “${title}”.`);
 };
 const setQueue = async view => {
   const now = await invoke('status');
   queue = view.tracks;
   canUndo = view.undo;
   $('shuffle').setAttribute('aria-pressed', !!view.shuffled);
-  const scroll = $('queue').scrollTop;
+  const scroll = $('queue-scroll').scrollTop;
+  const mixed = new Set(queue.map(t => t.album_id)).size > 1; // one album needs its cover only once
   $('queue-list').replaceChildren(...queue.map((t, i) => {
-    const b = make('button', { className: 'track' }, make('span', {}, t.title, make('small', { textContent: t.artist })), make('span', { textContent: clock(t.seconds) }));
+    const b = make('button', { className: 'track' }, ...(mixed ? [cover(art(t.art, 120))] : []), make('span', {}, t.title, make('small', { textContent: t.artist })), make('span', { textContent: clock(t.seconds) }));
     b.dataset.index = i;
     b.onclick = () => run('jump', { index: i });
-    const grip = gripFor($('queue-list'), $('queue'), i, t.title, (from, to) => !changing && changeQueue('queue_move', { from, to }));
+    const grip = gripFor($('queue-list'), $('queue-scroll'), i, t.title, (from, to) => !changing && changeQueue('queue_move', { from, to }));
     const x = iconButton('extra remove', 'M6 6l12 12M18 6L6 18', 'Remove from queue', `Remove ${t.title} from the queue`);
     x.onclick = () => removeFromQueue(i);
-    const row = make('li', {}, grip, b, x);
+    const row = make('li', { title: t.title }, b, grip, x);
     row.onkeydown = e => { if (e.key === 'Delete') removeFromQueue(i); };
     return row;
   }));
-  $('queue').scrollTop = scroll;
+  $('queue-list').classList.toggle('mixed', mixed);
+  $('queue-scroll').scrollTop = scroll;
   $('queue-empty').hidden = queue.length > 0;
   $('queue-clear').hidden = $('queue-save').hidden = !queue.length;
   $('queue-undo').hidden = !canUndo;
@@ -495,7 +508,7 @@ const setQueue = async view => {
 };
 $('queue-clear').onclick = async () => {
   const all = status.index !== null && status.index >= queue.length - 1;
-  if (await changeQueue('queue_clear')) say(all ? 'Queue cleared.' : 'Cleared what was still to come.', undoQueue);
+  if (await changeQueue('queue_clear')) sayQueue(all ? 'Queue cleared.' : 'Cleared what was still to come.');
 };
 $('queue-save').onclick = () => pick('the queue', queue);
 // What is left to hear, by the minute.
@@ -503,7 +516,7 @@ const drawLeft = () => {
   if (!queue.length) { $('queue-facts').textContent = ''; return; }
   const next = queue.slice((status.index ?? 0) + 1), now = queue[status.index ?? 0];
   const left = next.reduce((n, t) => n + t.seconds, Math.max(0, now.seconds - status.position));
-  const text = `${next.length ? `${count(next.length, 'song')} next · ` : ''}${length(left)} left`;
+  const text = `${next.length ? `${next.length.toLocaleString()} next · ` : ''}${length(left)} left`;
   if ($('queue-facts').textContent !== text) $('queue-facts').textContent = text;
   $('queue-clear').textContent = next.length ? 'Clear next' : 'Clear all';
 };
@@ -532,21 +545,37 @@ const drag = (e, list, scroller, from, moved) => {
   if (e.button !== 0) return;
   e.preventDefault();
   const row = list.children[from], home = row.nextSibling;
-  row.classList.add('dragged');
+  // Places are taken from the layout, so rows that are still moving do not confuse it.
+  const top = el => list.getBoundingClientRect().top + el.offsetTop - list.offsetTop;
+  // A row can carry a heading; only the song itself counts.
+  const middle = el => { const song = el.querySelector('.track') ?? el; return top(el) + (song === el ? 0 : song.offsetTop) + song.offsetHeight / 2; };
+  const before = top(row);
+  row.classList.add('dragged'); // without its heading it may be lower
   let y = e.clientY;
-  const move = () => {
-    for (let near; (near = row.previousElementSibling) && y < middle(near);) near.before(row);
-    for (let near; (near = row.nextElementSibling) && y > middle(near);) near.after(row);
+  const held = Math.min(Math.max(y - before, 0), row.offsetHeight);
+  const pass = (near, put) => {
+    const was = near.offsetTop;
+    put();
+    if (!still.matches) near.animate([{ transform: `translateY(${was - near.offsetTop}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
   };
-  const middle = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-  const follow = e => { y = e.clientY; move(); };
+  const move = () => {
+    for (let near; (near = row.previousElementSibling) && y < middle(near);) pass(near, () => near.before(row));
+    for (let near; (near = row.nextElementSibling) && !near.classList.contains('disc-name') && y > middle(near);) pass(near, () => near.after(row));
+    const end = list.offsetHeight - row.offsetHeight, start = row.offsetTop - list.offsetTop;
+    row.style.transform = `translateY(${Math.min(Math.max(y - held - top(row), -start - 6), end - start + 6)}px)`;
+  };
+  const follow = e => { if (e.buttons & 1) { y = e.clientY; move(); } };
+  const over = scroller === $('view') ? document.querySelector('header').offsetHeight : 0, under = over && $('bar').offsetHeight;
   const edge = setInterval(() => {
-    const r = scroller.getBoundingClientRect(), by = y < r.top + 50 ? -14 : y > r.bottom - 50 ? 14 : 0;
+    const r = scroller.getBoundingClientRect(), by = y < r.top + over + 50 ? -14 : y > r.bottom - under - 50 ? 14 : 0;
     if (by) { scroller.scrollTop += by; move(); }
   }, 30);
   const stop = keep => {
     clearInterval(edge);
+    const lifted = row.style.transform;
+    row.style.transform = '';
     row.classList.remove('dragged');
+    if (lifted && !still.matches) row.animate([{ transform: lifted }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
     document.removeEventListener('pointermove', follow);
     document.removeEventListener('pointerup', drop);
     document.removeEventListener('pointercancel', cancel);
@@ -571,7 +600,7 @@ const loadPlaylists = async () => {
 };
 const length = seconds => seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} min` : `${Math.floor(seconds / 3600)} h ${Math.round(seconds % 3600 / 60)} min`;
 const playlistCard = p => {
-  const b = make('button', { className: 'sleeve', title: p.title }, make('img', { src: art(p.art, 360), alt: '', loading: 'lazy', decoding: 'async' }),
+  const b = make('button', { className: 'sleeve', title: p.title }, cover(art(p.art, 360)),
     make('b', { textContent: p.title }), make('small', { textContent: count(p.songs, 'song') }));
   b.onclick = () => enter({ playlist: p });
   b.oncontextmenu = e => menuAt(e, { name: p.title, list: async () => (await call('playlist', { id: p.id })).map(e => e.track) });
@@ -580,7 +609,7 @@ const playlistCard = p => {
 const showPlaylist = async (p, scroll = 0) => {
   tracks = [];
   $('view').scrollTop = scroll;
-  $('album-art').src = art(p.art, 900);
+  setArt($('album-art'), art(p.art, 900));
   $('album-title').textContent = p.title;
   $('album-artist').hidden = $('versions').hidden = $('folder').hidden = true;
   $('album-facts').textContent = [count(p.songs, 'song'), length(p.seconds), p.smart && 'Smart playlist'].filter(Boolean).join(' · ');
@@ -740,9 +769,11 @@ const addMenu = (x, top, bottom, target) => {
   closeSheets();
   adds = target;
   $('adding').hidden = false;
-  const box = $('adding').getBoundingClientRect();
-  $('adding').style.left = `${Math.max(8, Math.min(x, innerWidth - box.width - 8))}px`;
-  $('adding').style.top = `${bottom + box.height + 8 < innerHeight ? bottom + 4 : Math.max(8, top - box.height - 4)}px`;
+  // Its size without the opening animation, which starts a little smaller.
+  const width = $('adding').offsetWidth, height = $('adding').offsetHeight, below = bottom + height + 8 < innerHeight;
+  $('adding').style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
+  $('adding').style.top = `${below ? bottom + 4 : Math.max(8, top - height - 4)}px`;
+  $('adding').style.transformOrigin = `${x + width > innerWidth - 8 ? 'right' : 'left'} ${below ? 'top' : 'bottom'}`;
   $('add-next').focus({ preventScroll: true });
 };
 const menuBelow = (button, target) => { const at = button.getBoundingClientRect(); addMenu(at.left, at.top, at.bottom, target); };
@@ -767,17 +798,24 @@ const adder = t => {
 
 // ---- What is playing
 
+const bars = () => make('i', { className: 'bars' }, make('i'), make('i'), make('i'));
 const mark = () => {
   const now = queue[status.index]?.id;
-  for (const b of document.querySelectorAll('#tracks .track, #song-list .track')) b.setAttribute('aria-current', b.dataset.id === now);
+  for (const old of document.querySelectorAll('#tracks .bars')) old.remove();
+  for (const b of document.querySelectorAll('#tracks .track, #song-list .track')) {
+    b.setAttribute('aria-current', b.dataset.id === now);
+    if (b.dataset.id === now && b.closest('#tracks')) b.firstElementChild.append(bars());
+  }
   [...$('queue-list').children].forEach((row, i) => {
     const at = i - (status.index ?? 0);
     row.querySelector('.track').setAttribute('aria-current', at === 0);
     row.className = at < 0 ? 'played' : at === 0 ? 'now' : '';
-    row.dataset.head = i === 0 && at < 0 ? 'Played' : at === 0 ? 'Now playing' : at === 1 ? 'Next' : '';
+    // A heading belongs to the row above it, so it stays when the first song below is dragged.
+    row.dataset.above = i ? '' : at < 0 ? 'Played' : 'Now playing';
+    row.dataset.below = at === -1 ? 'Now playing' : at === 0 && i < queue.length - 1 ? 'Next' : '';
   });
 };
-const fill = input => input.style.setProperty('--fill', `${100 * (input.value - input.min) / ((input.max - input.min) || 1)}%`);
+const fill = input => input.style.setProperty('--fill-to', `${100 * (input.value - input.min) / ((input.max - input.min) || 1)}%`);
 let shownTrack;
 const show = s => {
   status = s;
@@ -786,14 +824,21 @@ const show = s => {
     shownTrack = t;
     $('now-title').textContent = t?.title ?? 'Nothing playing';
     $('now-artist').textContent = t?.artist ?? 'Pick an album to start';
-    $('now-art').hidden = !t?.art;
-    if (t?.art) $('now-art').src = art(t.art, 120);
+    $('now-cover').hidden = !t;
+    setArt($('now-art'), art(t?.art, 120));
+    drawPlaying(t);
     for (const id of ['now', 'shuffle', 'previous', 'toggle', 'next', 'seek']) $(id).disabled = !t;
     document.title = t ? `${t.title} – ${t.artist}` : 'Tonearm';
     mark();
+    follow(true);
   }
-  $('toggle').setAttribute('aria-label', s.playing ? 'Pause' : 'Play');
-  $('toggle-shape').setAttribute('d', s.playing ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M8 5v14l11-7z');
+  const act = s.playing ? 'Pause' : 'Play';
+  if ($('toggle').getAttribute('aria-label') !== act) {
+    $('toggle').setAttribute('aria-label', act);
+    $('toggle-shape').setAttribute('d', s.playing ? 'M7.500 6h2.500v12H7.500zM14 6h2.500v12H14z' : 'M8.700 6v12l9.500-6z');
+    if (!still.matches) $('toggle-shape').animate([{ transform: 'scale(.7)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  $('app').classList.toggle('sounding', s.playing);
   const length = s.duration || t?.seconds || 0;
   if (!seeking) { $('seek').max = length || 1; $('seek').value = s.position; }
   $('seek').setAttribute('aria-valuetext', `${clock(+$('seek').value)} of ${clock(length)}`);
@@ -813,9 +858,65 @@ const drawRepeat = mode => {
   $('repeat').setAttribute('aria-label', repeats[mode][1]);
 };
 $('repeat').onclick = async () => { try { drawRepeat(await call('repeat', { mode: repeats[$('repeat').dataset.mode][0] })); } catch {} };
-$('now').onclick = () => { closeSheets(); const a = byId.get(queue[status.index]?.album_id); if (a && album?.id !== a.id) enter({ album: a }); };
+$('now').onclick = () => showPlaying($('playing').hidden);
 $('seek').oninput = () => { seeking = true; fill($('seek')); $('time').textContent = `${clock(+$('seek').value)} / ${clock(+$('seek').max)}`; };
 $('seek').onchange = async () => { await run('seek', { seconds: +$('seek').value }); seeking = false; };
+
+// The time under the pointer, before anything is clicked.
+$('seek').onpointermove = e => {
+  const w = $('seek').offsetWidth, at = Math.min(1, Math.max(0, (e.offsetX - 7) / (w - 14)));
+  $('seek-tip').textContent = clock(at * +$('seek').max);
+  $('seek-tip').hidden = $('seek').disabled;
+  $('seek-tip').style.left = `${Math.min(w - 32, Math.max(32, e.offsetX))}px`;
+};
+$('seek').onpointerleave = () => $('seek-tip').hidden = true;
+
+// ---- Now playing: the cover and the queue, over the library
+
+const drawPlaying = t => {
+  $('playing-title').textContent = t?.title ?? 'Nothing playing';
+  const by = t && artists.find(p => p.name === t.artist), from = t && byId.get(t.album_id);
+  $('playing-artist').textContent = t?.artist ?? '';
+  $('playing-artist').disabled = !by;
+  $('playing-artist').onclick = () => showPlaying(false, () => openArtist(by));
+  $('playing-album').textContent = [t?.album || from?.title, from?.year].filter(Boolean).join(' · ');
+  $('playing-album').disabled = !from;
+  $('playing-album').onclick = () => showPlaying(false, () => { if (album?.id !== from.id) enter({ album: from }); });
+  setArt($('playing-art'), art(t?.art, 900));
+  const src = art(t?.art, 120), last = $('ambient').lastElementChild;
+  if ((last?.getAttribute('src') ?? '') === src) return;
+  // The colours of the next cover fade in over the last ones.
+  const next = make('img', { alt: '' });
+  if (src) { next.src = src; $('ambient').append(next); }
+  setTimeout(() => { while ($('ambient').firstElementChild && $('ambient').firstElementChild !== next) $('ambient').firstElementChild.remove(); }, src ? 1200 : 0);
+};
+let touched = 0;
+for (const e of ['wheel', 'pointerdown', 'keydown']) $('queue').addEventListener(e, () => { touched = Date.now(); }, { passive: true });
+// Keeps the current song at the top of the list, unless the listener is busy there.
+const follow = smooth => {
+  const now = $('queue-list').querySelector('.now');
+  if (!now || $('playing').hidden || (smooth && Date.now() - touched < 5000)) return;
+  const by = now.getBoundingClientRect().top - $('queue-scroll').getBoundingClientRect().top - (now.previousElementSibling ? 38 : 2); // with its heading
+  $('queue-scroll').scrollBy({ top: by, behavior: smooth && !still.matches ? 'smooth' : 'instant' });
+};
+const showPlaying = (open, then, move = true) => {
+  const change = () => {
+    $('playing').hidden = !open;
+    $('app').classList.toggle('playing', open);
+    $('view').inert = document.querySelector('header').inert = open;
+    for (const id of ['now', 'queue-button']) $(id).setAttribute('aria-expanded', open);
+    $('now').setAttribute('aria-label', open ? 'Back to the library' : 'Show what is playing');
+    if (open) { $('notice').hidden = true; follow(false); }
+    then?.();
+  };
+  if (open === !$('playing').hidden) return;
+  closeSheets();
+  // The small cover in the player grows into the big one, and back.
+  if (move && !still.matches && document.startViewTransition && !document.hidden) document.startViewTransition(change).finished.catch(() => {});
+  else change();
+};
+$('queue-button').onclick = () => showPlaying($('playing').hidden);
+$('playing-close').onclick = () => showPlaying(false);
 
 // ---- Sound output
 
@@ -874,7 +975,7 @@ $('full-volume').onclick = () => setVolume(100, true);
 
 // ---- Sheets: one open at a time
 
-const sheets = [['signal', 'output'], ['queue-button', 'queue'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor']];
+const sheets = [['signal', 'output'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor']];
 const closeSheets = () => sheets.forEach(([b, s]) => { $(s).hidden = true; $(b).setAttribute('aria-expanded', false); });
 for (const [button, sheet] of sheets) if (!['add-album', 'edit-playlist'].includes(button)) $(button).onclick = () => {
   const open = $(sheet).hidden;
@@ -882,30 +983,51 @@ for (const [button, sheet] of sheets) if (!['add-album', 'edit-playlist'].includ
   $(sheet).hidden = !open;
   $(button).setAttribute('aria-expanded', open);
   if (open && sheet === 'output') drawOutput();
-  // Opens at the current song; what was played is just above it.
-  if (open && sheet === 'queue') { const now = $('queue-list').querySelector('.now'); if (now) $('queue').scrollTop += now.getBoundingClientRect().top - $('queue').getBoundingClientRect().top - 70; }
 };
 document.addEventListener('pointerdown', e => {
   if (!sheets.some(([b, s]) => $(s).contains(e.target) || $(b).contains(e.target))) closeSheets();
 });
+
+// Segmented controls: the light part slides to what was chosen.
+for (const s of document.querySelectorAll('.segments')) {
+  const slide = () => {
+    const on = s.querySelector('[aria-pressed=true]');
+    if (!on?.offsetWidth) return;
+    s.style.setProperty('--x', `${on.offsetLeft}px`);
+    s.style.setProperty('--w', `${on.offsetWidth}px`);
+    requestAnimationFrame(() => s.classList.add('set')); // the first place is taken without a move
+  };
+  new ResizeObserver(slide).observe(s);
+  new MutationObserver(slide).observe(s, { subtree: true, attributeFilter: ['aria-pressed'] });
+}
+// The top bar becomes a surface only when something is underneath it.
+$('view').onscroll = () => document.querySelector('header').classList.toggle('over', $('view').scrollTop > 4);
 
 // The browser's own menu has no place here, except where text can be copied.
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input,#about,#folder')) e.preventDefault(); });
 
 // ---- Keyboard
 
+// A button that was clicked keeps the focus, but the space bar should still pause the music.
+// Only someone who moves with the keyboard presses buttons with it.
+let byKeys = false;
+document.addEventListener('pointerdown', () => { byKeys = false; }, true);
+document.addEventListener('keydown', e => { if (/^(Tab|Arrow|Enter)/.test(e.key)) byKeys = true; }, true);
+
 document.addEventListener('keydown', e => {
   if ($('app').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (CSS.supports('selector(select:open)') && document.querySelector('select:open')) return; // it has its own keys
   if (e.key === 'Escape') {
     const open = sheets.find(([, s]) => !$(s).hidden);
     if (open) { closeSheets(); $(open[0]).focus(); }
+    else if (!$('playing').hidden) showPlaying(false, () => $('now').focus());
     else if (trail.length) goBack();
     else if ($('search').value) { $('search').value = ''; goTo(place.tab); }
     return;
   }
   if (e.target.matches('input:not([type=range]),select')) return;
-  if (e.key === '/') { e.preventDefault(); $('search').focus(); return; }
-  if (e.key === ' ' && !e.target.matches('button') && queue.length) { e.preventDefault(); run('control', { action: 'toggle' }); }
+  if (e.key === '/') { e.preventDefault(); const find = () => $('search').focus(); $('playing').hidden ? find() : showPlaying(false, find); return; }
+  if (e.key === ' ' && !(byKeys && e.target.matches('button')) && queue.length) { e.preventDefault(); run('control', { action: 'toggle' }); }
   if (e.target.matches('input') || !queue.length) return;
   if (e.key === 'ArrowRight') run('seek', { seconds: Math.min(status.position + 10, Math.max(0, status.duration - 1)) });
   if (e.key === 'ArrowLeft') run('seek', { seconds: Math.max(0, status.position - 10) });
