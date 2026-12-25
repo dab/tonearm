@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod settings;
+mod window;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1046,22 +1047,8 @@ fn main() {
                     };
                 }),
             )?;
-            // Until the page is drawn the window has the colour the page will have.
             if let Some(window) = app.get_webview_window("main") {
-                let light = matches!(window.theme(), Ok(tauri::Theme::Light));
-                let _ = window.set_background_color(Some(if light { tauri::window::Color(254, 252, 252, 255) } else { tauri::window::Color(28, 20, 20, 255) }));
-            }
-            // The system can end full screen as well, so the page is told what really happened.
-            if let Some(window) = app.get_webview_window("main") {
-                let (w, last) = (window.clone(), std::sync::atomic::AtomicBool::new(false));
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::Resized(_) = event {
-                        let full = w.is_fullscreen().unwrap_or(false);
-                        if last.swap(full, Ordering::Relaxed) != full {
-                            let _ = w.emit("full", full);
-                        }
-                    }
-                });
+                window::prepare(&window);
             }
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device))?;
@@ -1130,6 +1117,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Tonearm could not start")
         .run(|handle, event| {
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {
+                if window::remaking() {
+                    api.prevent_exit();
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 if let Some(app) = handle.try_state::<App>() {
                     app.keep_place(&app.engine.status(), true);
