@@ -75,7 +75,7 @@
     <div id="ambient" aria-hidden="true"></div>
     <button id="playing-close" class="icon" aria-label="Back to the library" title="Back to the library"><svg viewBox="0 0 24 24"><path d="M5.500 9l6.500 6.500L18.500 9"/></svg></button>
     <div id="playing-now">
-      <div id="playing-cover" class="cover"><img id="playing-art" alt=""></div>
+      <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" title="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
       <div id="playing-text"><h1 id="playing-title" tabindex="-1"></h1><button id="playing-artist" class="link"></button><button id="playing-album" class="link"></button></div>
     </div>
     <aside id="queue" aria-label="Queue">
@@ -91,6 +91,8 @@
   <div id="adding" class="sheet" role="dialog" aria-label="Add to" hidden>
     <button id="add-next">Play next</button><button id="add-last">Add to queue</button><button id="add-playlist">Add to playlist…</button>
   </div>
+
+  <div id="visuals" class="sheet" role="menu" aria-label="Visualizer" hidden></div>
 
   <div id="picker" class="sheet" role="dialog" aria-labelledby="picker-title" hidden>
     <h2 id="picker-title"></h2>

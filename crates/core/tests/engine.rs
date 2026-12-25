@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use tonearm_core::engine::{Engine, Item, Notice, Profile, Repeat, Status};
 use tonearm_core::signal::Verdict;
+use tonearm_core::tap::{Tap, RATE};
 
 fn dirs() -> Vec<PathBuf> {
     vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/mpv/windows-x64")]
@@ -457,4 +458,87 @@ fn the_queue_survives_hard_editing_while_it_plays() {
     e.play(vec![all[0].clone(), long], 1).unwrap();
     r.until("still playing", |s| s.playing && s.index == Some(1) && s.position > 0.3);
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// A tone that rises with time, so a few samples tell which place in the song they are from.
+fn rising(seconds: f64, rate: u32, from: f64) -> Vec<i32> {
+    let mut phase = 0f64;
+    (0..(seconds * rate as f64) as usize)
+        .flat_map(|i| {
+            phase += (from + 100.0 * i as f64 / rate as f64) / rate as f64;
+            let v = ((phase * std::f64::consts::TAU).sin() * 12000.0) as i32;
+            [v, v]
+        })
+        .collect()
+}
+
+/// Pitch of these samples, from the distance between the points where they rise through zero.
+fn pitch(bytes: &[u8]) -> f64 {
+    let s: Vec<f64> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f64).collect();
+    let ups: Vec<f64> = s.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, w)| i as f64 - w[0] / (w[1] - w[0])).collect();
+    (ups.len() - 1) as f64 / (ups[ups.len() - 1] - ups[0]) * RATE
+}
+
+#[test]
+fn the_visualizers_get_the_place_that_is_heard() {
+    let dir = folder("tap");
+    let items = vec![wav(&dir.join("a.wav"), &rising(20.0, 96000, 400.0), 96000, 24), wav(&dir.join("b.wav"), &rising(20.0, 44100, 3000.0), 44100, 16)];
+    let r = rig(&[("ao", "null")]);
+    let files = dir.join("files");
+    let tap = Tap::new(dirs(), files.clone());
+    r.engine.play(items, 0).unwrap();
+    r.until("plays", |s| s.playing && s.position > 0.2);
+    let check = |what: &str, start: f64| {
+        let began = Instant::now();
+        loop {
+            let heard = r.engine.heard().unwrap();
+            let c = tap.read(&heard, 0, 0).unwrap();
+            let skip = ((c.position * RATE) as u64).saturating_sub(c.first) as usize * 2;
+            if c.samples.len() >= skip + 2 * 1024 {
+                // The samples at the place that is heard have the pitch of that place.
+                let middle = c.position + 512.0 / RATE;
+                let off = (pitch(&c.samples[skip..skip + 2048]) - start) / 100.0 - middle;
+                println!("{what}: ready after {:?}, {:.1} ms off", began.elapsed(), off * 1000.0);
+                assert!(off.abs() < 0.015, "{what}: {off} s off");
+                return c;
+            }
+            assert!(began.elapsed() < Duration::from_secs(4), "{what}: no samples");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let a = check("start", 400.0);
+    r.engine.seek(12.0).unwrap();
+    r.until("jumped", |s| s.position > 12.1);
+    let b = check("after a jump", 400.0);
+    assert_eq!(a.reading, b.reading, "what was decoded already is used");
+    // One that joins in the middle starts there.
+    let late = Tap::new(dirs(), dir.join("late"));
+    let first = late.read(&r.engine.heard().unwrap(), 0, 0).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let heard = r.engine.heard().unwrap();
+    let c = late.read(&heard, first.reading, 0).unwrap();
+    let off = (pitch(&c.samples[..2048]) - 400.0) / 100.0 - (c.first as f64 + 512.0) / RATE;
+    println!("joined in the middle: {:.1} ms off", off * 1000.0);
+    assert!(c.first as f64 > 11.0 * RATE && off.abs() < 0.015, "{off}");
+    // What the page has already is not sent again.
+    let heard = r.engine.heard().unwrap();
+    let have = b.first + b.samples.len() as u64 / 2;
+    assert_eq!(tap.read(&heard, b.reading, have).unwrap().first, have);
+    // Unless it is from later in the song, as when the song starts again.
+    let again = tap.read(&heard, b.reading, 20 * RATE as u64).unwrap();
+    assert!(again.reading == b.reading && !again.samples.is_empty());
+    // Close to the end the next song is opened, so it is there at once.
+    r.engine.seek(18.5).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while r.engine.status().index == Some(0) && Instant::now() < end {
+        tap.read(&r.engine.heard().unwrap(), 0, 0).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    r.until("second song", |s| s.index == Some(1) && s.position > 0.05);
+    let began = Instant::now();
+    check("next song", 3000.0);
+    assert!(began.elapsed() < Duration::from_millis(60), "the next song was not ready");
+    tap.close();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0, "files were left");
 }

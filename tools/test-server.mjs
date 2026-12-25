@@ -30,13 +30,20 @@ const track = (a, n, detail) => {
     Media: [{ audioCodec: damaged ? undefined : 'pcm', Part: [{ file: `/music/Shop/${album.title === '[Unknown Album]' ? 'Blue Cellar Tapes' : album.title}/CD 1/${n}.wav`, size: rate * bits, key: `/library/parts/${a}/${n}/file.wav`, ...(detail && { Stream: [{ streamType: 2, bitDepth: bits, samplingRate: rate }] }) }] }],
   };
 };
+// Something with a beat, a bass, chords and hats, to look at the visualizers with (MUSIC=1).
+const music = (t, n) => {
+  const beat = t * 2 % 1, half = t * 4 % 1, eighth = Math.floor(t * 4), tone = f => Math.sin(2 * Math.PI * f * t), root = [55, 65.4, 49, 73.4][Math.floor(t / 2) % 4] * (1 + (n % 3) / 12);
+  const kick = Math.sin(2 * Math.PI * (45 * beat / 2 + 9 * (1 - Math.exp(-beat * 18)))) * Math.exp(-beat * 6);
+  const lead = [4, 5, 6, 8, 6, 5, 9, 8][eighth % 8] * root * 2, chord = (tone(root * 4) + tone(root * 5) + tone(root * 6)) / 3;
+  return .45 * kick + .2 * tone(root) + .1 * tone(root * 2) + .1 * chord + .12 * tone(lead) * Math.exp(-half * 3) + .05 * tone(lead * 3) * Math.exp(-half * 5) + .06 * (Math.random() * 2 - 1) * Math.exp(-((t * 4 + .5) % 1) * 14);
+};
 const wav = (a, n) => {
   const [rate, bits] = formats[a % 3], B = bits / 8, frames = rate * 8, size = frames * 2 * B, b = Buffer.alloc(44 + size);
   b.write('RIFF', 0); b.writeUInt32LE(36 + size, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
   b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2 * B, 28); b.writeUInt16LE(2 * B, 32); b.writeUInt16LE(bits, 34); b.write('data', 36); b.writeUInt32LE(size, 40);
   const peak = process.env.SILENT ? 0 : 0.01 * 2 ** (bits - 1);
   for (let i = 0; i < frames; i++) {
-    const v = Math.round(peak * Math.sin(2 * Math.PI * 110 * n * i / rate));
+    const v = Math.round(process.env.MUSIC ? 0.6 * 2 ** (bits - 1) * music(i / rate, n) : peak * Math.sin(2 * Math.PI * 110 * n * i / rate));
     b.writeIntLE(v, 44 + i * 2 * B, B); b.writeIntLE(v, 44 + i * 2 * B + B, B);
   }
   return b;

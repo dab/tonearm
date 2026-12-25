@@ -66,6 +66,18 @@ pub enum Notice {
     Problem(String),
 }
 
+/// What a visualizer has to follow: the song, and the place in it that is heard right now.
+#[derive(Debug, Clone, Default)]
+pub struct Heard {
+    pub url: String,
+    pub headers: String,
+    pub position: f64,
+    pub duration: f64,
+    pub playing: bool,
+    /// The song that will follow by itself.
+    pub next: Option<String>,
+}
+
 type Listener = Box<dyn Fn(Notice) + Send + Sync>;
 
 #[derive(Default)]
@@ -80,6 +92,7 @@ struct State {
     device: String,
     profile: Profile,
     repeat: Repeat,
+    headers: String,
     failures: u32,
 }
 
@@ -144,6 +157,7 @@ impl Engine {
     /// Headers sent with every audio request, such as the Plex token.
     pub fn set_headers(&self, headers: &[(&str, &str)]) -> Result<(), String> {
         let list: Vec<String> = headers.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        self.state().headers = list.join(",");
         self.mpv.set("http-header-fields", &list.join(","))
     }
 
@@ -409,6 +423,28 @@ impl Engine {
 
     pub fn status(&self) -> Status {
         self.snapshot(&self.state())
+    }
+
+    /// Only reads; nothing here can disturb the music.
+    pub fn heard(&self) -> Option<Heard> {
+        let s = self.state();
+        let index = s.index?;
+        let next = match s.repeat {
+            Repeat::One => Some(index),
+            Repeat::All => Some((index + 1) % s.items.len().max(1)),
+            Repeat::Off => Some(index + 1),
+        };
+        let url = |i: usize| s.items.get(i).map(|t| t.url.clone());
+        let live = !s.halted && !s.loading;
+        Some(Heard {
+            url: url(index)?,
+            headers: s.headers.clone(),
+            // This one counts what the device still has to play.
+            position: live.then(|| self.mpv.number("audio-pts")).flatten().unwrap_or(s.position).max(0.0),
+            duration: self.mpv.number("duration").unwrap_or(0.0),
+            playing: live && !self.mpv.flag("pause"),
+            next: next.and_then(url),
+        })
     }
 
     fn snapshot(&self, s: &State) -> Status {

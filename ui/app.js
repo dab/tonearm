@@ -101,7 +101,7 @@ const useServer = async (command, args) => {
   forgetMusic();
   await start();
 };
-const forgetMusic = () => { connected = false; queue = []; playlists = []; canUndo = false; $('queue-facts').textContent = ''; $('queue-empty').hidden = false; $('queue-clear').hidden = $('queue-save').hidden = $('queue-undo').hidden = true; arrange({ albums: [], artists: [], complete: false }); section = null; $('search').value = ''; $('queue-list').replaceChildren(); show(status); };
+const forgetMusic = () => { connected = false; queue = []; drawVisual(); playlists = []; canUndo = false; $('queue-facts').textContent = ''; $('queue-empty').hidden = false; $('queue-clear').hidden = $('queue-save').hidden = $('queue-undo').hidden = true; arrange({ albums: [], artists: [], complete: false }); section = null; $('search').value = ''; $('queue-list').replaceChildren(); show(status); };
 
 $('retry').onclick = () => start();
 $('stay').onclick = () => { search++; $('welcome').hidden = true; $('app').hidden = false; };
@@ -765,15 +765,18 @@ $('new-playlist').onsubmit = e => {
 
 // The small menu behind every + and right click: play next, play last, or a playlist.
 let adds = null;
-const addMenu = (x, top, bottom, target) => {
+const openAt = (sheet, x, top, bottom) => {
   closeSheets();
-  adds = target;
-  $('adding').hidden = false;
+  sheet.hidden = false;
   // Its size without the opening animation, which starts a little smaller.
-  const width = $('adding').offsetWidth, height = $('adding').offsetHeight, below = bottom + height + 8 < innerHeight;
-  $('adding').style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
-  $('adding').style.top = `${below ? bottom + 4 : Math.max(8, top - height - 4)}px`;
-  $('adding').style.transformOrigin = `${x + width > innerWidth - 8 ? 'right' : 'left'} ${below ? 'top' : 'bottom'}`;
+  const width = sheet.offsetWidth, height = sheet.offsetHeight, below = bottom + height + 8 < innerHeight;
+  sheet.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
+  sheet.style.top = `${below ? bottom + 4 : Math.max(8, top - height - 4)}px`;
+  sheet.style.transformOrigin = `${x + width > innerWidth - 8 ? 'right' : 'left'} ${below ? 'top' : 'bottom'}`;
+};
+const addMenu = (x, top, bottom, target) => {
+  openAt($('adding'), x, top, bottom);
+  adds = target;
   $('add-next').focus({ preventScroll: true });
 };
 const menuBelow = (button, target) => { const at = button.getBoundingClientRect(); addMenu(at.left, at.top, at.bottom, target); };
@@ -883,6 +886,7 @@ const drawPlaying = t => {
   $('playing-album').disabled = !from;
   $('playing-album').onclick = () => showPlaying(false, () => { if (album?.id !== from.id) enter({ album: from }); });
   setArt($('playing-art'), art(t?.art, 900));
+  drawVisual();
   const src = art(t?.art, 120), last = $('ambient').lastElementChild;
   if ((last?.getAttribute('src') ?? '') === src) return;
   // The colours of the next cover fade in over the last ones.
@@ -907,6 +911,7 @@ const showPlaying = (open, then, move = true) => {
     for (const id of ['now', 'queue-button']) $(id).setAttribute('aria-expanded', open);
     $('now').setAttribute('aria-label', open ? 'Back to the library' : 'Show what is playing');
     if (open) { $('notice').hidden = true; follow(false); }
+    drawVisual();
     then?.();
   };
   if (open === !$('playing').hidden) return;
@@ -917,6 +922,77 @@ const showPlaying = (open, then, move = true) => {
 };
 $('queue-button').onclick = () => showPlaying($('playing').hidden);
 $('playing-close').onclick = () => showPlaying(false);
+
+// ---- Visualizers: in the place of the cover, chosen as in Plexamp
+
+let kinds = null, stage = null, coloured = null; // loaded when first needed
+let visual = { on: localStorage.visualOn === 'yes', id: localStorage.visual };
+const loadVisuals = async () => {
+  kinds ??= await import('./visuals/index.js');
+  if (!kinds.visuals.some(v => v.id === visual.id)) visual.id = kinds.visuals[0].id;
+  return kinds;
+};
+const takeColours = () => {
+  const t = queue[status.index], src = art(t?.art, 64);
+  if (!stage || !src || coloured === src) return;
+  coloured = src;
+  const image = Object.assign(new Image(), { crossOrigin: 'anonymous', src });
+  image.decode().then(() => { if (coloured === src) stage.facts.colours = kinds.coloursOf(image); }, () => {});
+};
+const drawVisual = async () => {
+  const on = visual.on && !!queue.length;
+  $('playing-cover').classList.toggle('visual', on);
+  $('visual-switch').disabled = $('visual-choose').disabled = !queue.length;
+  $('visual-switch').setAttribute('aria-label', on ? 'Show the cover' : 'Show the visualizer');
+  $('visual-switch').title = `Click for ${on ? 'the cover' : 'a visualizer'}, right-click to choose`;
+  if (!on || $('playing').hidden) {
+    if (stage) { stage.stop(); run('hear_no_more'); }
+    return;
+  }
+  try {
+    await loadVisuals();
+    stage ??= kinds.stage($('visual'), args => invoke('hear', args), () => still.matches, lostVisual);
+    if (!stage) return noVisual();
+    takeColours();
+    if (visual.on && !$('playing').hidden) await stage.show(visual.id);
+  } catch (e) { console.error(e); noVisual(); }
+};
+// The system may take the graphics away, after sleep or a driver update. Start afresh, but not over and over.
+let lost = -1e9;
+const lostVisual = () => {
+  const often = performance.now() - lost < 10000;
+  lost = performance.now();
+  stage = coloured = null;
+  $('visual').replaceWith($('visual').cloneNode());
+  often ? noVisual() : drawVisual();
+};
+const noVisual = () => { stage = null; setVisual({ on: false }); say('The visualizer could not be drawn on this computer.'); };
+const setVisual = change => {
+  Object.assign(visual, change);
+  localStorage.visualOn = visual.on ? 'yes' : '';
+  if (visual.id) localStorage.visual = visual.id;
+  return drawVisual();
+};
+const stepVisual = async by => { const all = (await loadVisuals()).visuals, at = all.findIndex(v => v.id === visual.id); setVisual({ on: true, id: visual.on ? all[(at + by + all.length) % all.length].id : visual.id }); };
+$('visual-switch').onclick = () => setVisual({ on: !visual.on });
+const visualMenu = async (x, top, bottom) => {
+  await loadVisuals();
+  const row = (name, on, change) => {
+    const b = make('button', { textContent: name, role: 'menuitemradio', ariaChecked: String(on) });
+    b.onclick = () => { closeSheets(); setVisual(change); };
+    return b;
+  };
+  $('visuals').replaceChildren(row('Cover', !visual.on, { on: false }), ...kinds.visuals.map(v => row(v.name, visual.on && v.id === visual.id, { on: true, id: v.id })));
+  openAt($('visuals'), x, top, bottom);
+  $('visual-choose').setAttribute('aria-expanded', true);
+  $('visuals').querySelector('[aria-checked=true]').focus({ preventScroll: true });
+};
+$('visuals').onkeydown = e => {
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...$('visuals').children];
+  if (by) { e.preventDefault(); e.stopPropagation(); all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus(); }
+};
+$('playing-cover').oncontextmenu = e => { e.preventDefault(); if (queue.length) visualMenu(e.clientX, e.clientY, e.clientY); };
+$('visual-choose').onclick = () => { const r = $('visual-choose').getBoundingClientRect(); $('visuals').hidden ? visualMenu(r.left, r.top, r.bottom) : closeSheets(); };
 
 // ---- Sound output
 
@@ -975,9 +1051,9 @@ $('full-volume').onclick = () => setVolume(100, true);
 
 // ---- Sheets: one open at a time
 
-const sheets = [['signal', 'output'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor']];
+const sheets = [['signal', 'output'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor'], ['visual-choose', 'visuals']];
 const closeSheets = () => sheets.forEach(([b, s]) => { $(s).hidden = true; $(b).setAttribute('aria-expanded', false); });
-for (const [button, sheet] of sheets) if (!['add-album', 'edit-playlist'].includes(button)) $(button).onclick = () => {
+for (const [button, sheet] of sheets) if (!['add-album', 'edit-playlist', 'visual-choose'].includes(button)) $(button).onclick = () => {
   const open = $(sheet).hidden;
   closeSheets();
   $(sheet).hidden = !open;
@@ -1027,6 +1103,10 @@ document.addEventListener('keydown', e => {
   }
   if (e.target.matches('input:not([type=range]),select')) return;
   if (e.key === '/') { e.preventDefault(); const find = () => $('search').focus(); $('playing').hidden ? find() : showPlaying(false, find); return; }
+  if (!$('playing').hidden && queue.length) {
+    if (e.key === 'v') setVisual({ on: !visual.on });
+    if (e.key === ',' || e.key === '.') stepVisual(e.key === '.' ? 1 : -1);
+  }
   if (e.key === ' ' && !(byKeys && e.target.matches('button')) && queue.length) { e.preventDefault(); run('control', { action: 'toggle' }); }
   if (e.target.matches('input') || !queue.length) return;
   if (e.key === 'ArrowRight') run('seek', { seconds: Math.min(status.position + 10, Math.max(0, status.duration - 1)) });

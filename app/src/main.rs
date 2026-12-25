@@ -15,11 +15,14 @@ use tonearm_core::engine::{Device, Engine, Item, Notice, Profile, Repeat, Status
 use tonearm_core::library::{Library, Shelf, Shown, Songs};
 use tonearm_core::plex::{self, Artist, Entry, Pin, Playlist, Plex, Section, Server, Track};
 use tonearm_core::shuffle;
+use tonearm_core::tap::Tap;
 
 use settings::{Local, Settings};
 
 struct App {
     engine: Arc<Engine>,
+    /// Samples for the visualizers; does nothing until one is shown.
+    tap: Tap,
     plex: Plex,
     settings: Mutex<Settings>,
     server: Mutex<Option<Server>>,
@@ -908,6 +911,27 @@ fn status(app: State<'_, App>) -> Status {
     app.engine.status()
 }
 
+/// For the visualizers: four numbers (reading, playing, position, place of the first sample),
+/// then the samples around the place that is heard, without those the page has already.
+#[tauri::command(async)]
+fn hear(app: State<'_, App>, reading: u32, after: f64) -> Reply<tauri::ipc::Response> {
+    let c = match app.engine.heard() {
+        Some(heard) => app.tap.read(&heard, reading, after.max(0.0) as u64)?,
+        None => Default::default(),
+    };
+    let mut out = Vec::with_capacity(32 + c.samples.len());
+    for v in [c.reading as f64, f64::from(u8::from(c.playing)), c.position, c.first as f64] {
+        out.extend(v.to_le_bytes());
+    }
+    out.extend(c.samples);
+    Ok(tauri::ipc::Response::new(out))
+}
+
+#[tauri::command(async)]
+fn hear_no_more(app: State<'_, App>) {
+    app.tap.close();
+}
+
 #[tauri::command(async)]
 fn outputs(app: State<'_, App>) -> Outputs {
     app.outputs()
@@ -962,6 +986,8 @@ async fn art(app: &AppHandle, request: Request<Vec<u8>>) -> Option<Response<Vec<
     Response::builder()
         .header("Content-Type", kind)
         .header("Cache-Control", "private, max-age=604800")
+        // The page takes the colours of a cover for its visualizers.
+        .header("Access-Control-Allow-Origin", "*")
         .body(image)
         .ok()
 }
@@ -1022,8 +1048,10 @@ fn main() {
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device))?;
             engine.set_repeat(settings.repeat)?;
+            let tap = Tap::new(engine_dirs(app.handle()), app.path().app_cache_dir()?.join(if cfg!(debug_assertions) { "hearing.dev" } else { "hearing" }));
             app.manage(App {
                 engine,
+                tap,
                 plex,
                 settings: Mutex::new(settings),
                 server: Mutex::new(None),
@@ -1074,6 +1102,8 @@ fn main() {
             jump,
             seek,
             status,
+            hear,
+            hear_no_more,
             outputs,
             set_volume,
             set_output
@@ -1084,6 +1114,7 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 if let Some(app) = handle.try_state::<App>() {
                     app.keep_place(&app.engine.status(), true);
+                    app.tap.close();
                 }
             }
         });

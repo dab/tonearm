@@ -6,4 +6,5 @@ pub mod mpv;
 pub mod plex;
 pub mod shuffle;
 pub mod signal;
+pub mod tap;
 pub mod library;
