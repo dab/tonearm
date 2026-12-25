@@ -8,7 +8,7 @@ const RINGS = 72, STEPS = 128, PACE = 26; // rings per second
 export default ({ gl, keep, program, texture, target, finish }) => {
   const shape = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D past; uniform float row, part, turn, size; ${PALETTE}
+uniform sampler2D past; uniform float row, part, turn, size; uniform vec2 fit; ${PALETTE}
 out vec3 light;
 void main() {
   int ring = LINES == 1 ? gl_InstanceID : gl_InstanceID + (gl_VertexID & 1);
@@ -25,7 +25,7 @@ void main() {
   float c = .80, s = .60; p = vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); // seen from the side
   c = .94; s = .34; p = vec3(p.x, p.y * c - p.z * s, p.z * c + p.y * s); // and a little from above
   float w = 2.9 - p.z;
-  gl_Position = vec4(p.xy * 1.95 + vec2(.2 , .12) * w * .5, (w - 2.6) * w * .3, w);
+  gl_Position = vec4((p.xy * 1.95 + vec2(.2 , .12) * w * .5) * fit / pow(min(fit.x, fit.y), .35), (w - 2.6) * w * .3, w);
   light = tint(h * .85 + age * .15) * (.09 + 2.6 * h * h) * ends * smoothstep(4.2, 1.8, w);
 }`;
   const solid = program(shape.replaceAll('LINES', '0'), 'in vec3 light; out vec4 o; void main() { o = vec4(light * .035, 1); }');
@@ -60,7 +60,7 @@ void main() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, smooth); gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(none);
-    const values = { past, row, part, turn, size: 1 + .05 * f.beat, colours: f.colours.flat() };
+    const values = { past, fit: f.fit, row, part, turn, size: 1 + .05 * f.beat, colours: f.colours.flat() };
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
     solid(values); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (STEPS + 1) * 2, RINGS - 1);
     gl.disable(gl.POLYGON_OFFSET_FILL);

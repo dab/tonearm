@@ -841,7 +841,7 @@ const show = s => {
     $('toggle-shape').setAttribute('d', s.playing ? 'M7.500 6h2.500v12H7.500zM14 6h2.500v12H14z' : 'M8.700 6v12l9.500-6z');
     if (!still.matches) $('toggle-shape').animate([{ transform: 'scale(.7)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
-  $('app').classList.toggle('sounding', s.playing);
+  if ($('app').classList.toggle('sounding', s.playing) !== !!lock) keepLit();
   const length = s.duration || t?.seconds || 0;
   if (!seeking) { $('seek').max = length || 1; $('seek').value = s.position; }
   $('seek').setAttribute('aria-valuetext', `${clock(+$('seek').value)} of ${clock(length)}`);
@@ -861,7 +861,7 @@ const drawRepeat = mode => {
   $('repeat').setAttribute('aria-label', repeats[mode][1]);
 };
 $('repeat').onclick = async () => { try { drawRepeat(await call('repeat', { mode: repeats[$('repeat').dataset.mode][0] })); } catch {} };
-$('now').onclick = () => showPlaying($('playing').hidden);
+$('now').onclick = () => filling ? setFill(false) : showPlaying($('playing').hidden);
 $('seek').oninput = () => { seeking = true; fill($('seek')); $('time').textContent = `${clock(+$('seek').value)} / ${clock(+$('seek').max)}`; };
 $('seek').onchange = async () => { await run('seek', { seconds: +$('seek').value }); seeking = false; };
 
@@ -885,7 +885,8 @@ const drawPlaying = t => {
   $('playing-album').textContent = [t?.album || from?.title, from?.year].filter(Boolean).join(' · ');
   $('playing-album').disabled = !from;
   $('playing-album').onclick = () => showPlaying(false, () => { if (album?.id !== from.id) enter({ album: from }); });
-  setArt($('playing-art'), art(t?.art, 900));
+  drawArt();
+  if (t) wake(4000); // on a filled screen a new song shows itself for a moment
   drawVisual();
   const src = art(t?.art, 120), last = $('ambient').lastElementChild;
   if ((last?.getAttribute('src') ?? '') === src) return;
@@ -903,6 +904,13 @@ const follow = smooth => {
   const by = now.getBoundingClientRect().top - $('queue-scroll').getBoundingClientRect().top - (now.previousElementSibling ? 38 : 2); // with its heading
   $('queue-scroll').scrollBy({ top: by, behavior: smooth && !still.matches ? 'smooth' : 'instant' });
 };
+// Animates from the old picture to the new one. The change is made even when the animation cannot be.
+const morph = async change => {
+  if (still.matches || !document.startViewTransition || document.hidden) return change();
+  const t = document.startViewTransition(change);
+  t.ready.catch(() => {}); // the window changed its size meanwhile, or the next one began
+  await t.finished.catch(() => {});
+};
 const showPlaying = (open, then, move = true) => {
   const change = () => {
     $('playing').hidden = !open;
@@ -915,13 +923,75 @@ const showPlaying = (open, then, move = true) => {
     then?.();
   };
   if (open === !$('playing').hidden) return;
+  if (filling) setFill(false);
   closeSheets();
   // The small cover in the player grows into the big one, and back.
-  if (move && !still.matches && document.startViewTransition && !document.hidden) document.startViewTransition(change).finished.catch(() => {});
-  else change();
+  move ? morph(change) : change();
 };
-$('queue-button').onclick = () => showPlaying($('playing').hidden);
+// On a filled screen the queue is one step back, in the player that still has the whole screen.
+$('queue-button').onclick = () => filling ? setFill(false, true) : showPlaying($('playing').hidden);
 $('playing-close').onclick = () => showPlaying(false);
+const drawArt = () => setArt($('playing-art'), art(queue[status.index]?.art, full ? 1600 : 900));
+
+// ---- Full screen: the whole player (F11), or only the visualizer or cover (F)
+
+let full = false, filling = false, fullBefore = false, awake = 0, lock = null;
+const setFull = on => run('full_screen', { on });
+const setFill = async (on, keep = fullBefore) => {
+  if (on === filling || (on && !queue.length)) return;
+  if (on) {
+    if ($('playing').hidden) showPlaying(true, null, false);
+    filling = true;
+    fullBefore = full;
+    if (!full) await setFull(true);
+    if (!filling) return; // changed one's mind meanwhile
+  }
+  closeSheets();
+  filling = on;
+  const change = () => {
+    $('app').classList.toggle('fill', on);
+    $('queue').inert = on;
+    $('visual-fill').title = on ? 'Back (Esc)' : 'Fill the screen (F)';
+    $('visual-fill').setAttribute('aria-label', on ? 'Back to the player' : 'Fill the screen');
+    if (!on) follow(false);
+  };
+  await morph(change);
+  wake();
+  keepLit();
+  if (!on && !keep && !filling) setFull(false);
+};
+// The bar and the pointer go when nothing moves, and come back at once.
+const wake = (ms = 2600) => {
+  $('app').classList.add('awake');
+  clearTimeout(awake);
+  if (filling) awake = setTimeout(() => {
+    const busy = sheets.some(([, s]) => !$(s).hidden) || seeking || $('bar').matches(':hover') || (byKeys && $('bar').matches(':focus-within'));
+    busy ? wake() : $('app').classList.remove('awake');
+  }, ms);
+};
+let pointer = '';
+document.addEventListener('pointermove', e => { const at = `${e.screenX} ${e.screenY}`; if (filling && at !== pointer) wake(); pointer = at; }, { passive: true });
+for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { if (filling) wake(); }, { capture: true, passive: true });
+// The screen stays on while there is something to watch.
+const keepLit = async () => {
+  const want = filling && status.playing && !document.hidden;
+  if (want && !lock) { lock = 'asked'; try { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } catch { lock = null; } }
+  else if (!want && lock?.release) lock.release();
+};
+document.addEventListener('visibilitychange', () => keepLit());
+const drawFull = on => {
+  full = on;
+  $('app').classList.toggle('full', on);
+  const text = on ? 'Leave full screen' : 'Full screen';
+  $('playing-full').setAttribute('aria-label', text);
+  $('playing-full').title = `${text} (F11)`;
+  $('menu-full').textContent = text;
+  drawArt();
+  if (!on) { fullBefore = false; setFill(false, true); } // ended by the system
+};
+$('playing-full').onclick = () => setFull(!full);
+$('menu-full').onclick = () => { closeSheets(); setFull(!full); };
+$('visual-fill').onclick = () => setFill(!filling);
 
 // ---- Visualizers: in the place of the cover, chosen as in Plexamp
 
@@ -942,6 +1012,9 @@ const takeColours = () => {
 const drawVisual = async () => {
   const on = visual.on && !!queue.length;
   $('playing-cover').classList.toggle('visual', on);
+  $('app').classList.toggle('drawing', on);
+  $('visual-fill').disabled = !queue.length;
+  if (!queue.length) setFill(false);
   $('visual-switch').disabled = $('visual-choose').disabled = !queue.length;
   $('visual-switch').setAttribute('aria-label', on ? 'Show the cover' : 'Show the visualizer');
   $('visual-switch').title = `Click for ${on ? 'the cover' : 'a visualizer'}, right-click to choose`;
@@ -1091,11 +1164,15 @@ document.addEventListener('pointerdown', () => { byKeys = false; }, true);
 document.addEventListener('keydown', e => { if (/^(Tab|Arrow|Enter)/.test(e.key)) byKeys = true; }, true);
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'F11' || (e.ctrlKey && e.metaKey && e.key === 'f')) { // the second is what a Mac uses
+    e.preventDefault(); if (!e.repeat) filling ? setFill(false, true) : setFull(!full); return; }
   if ($('app').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   if (CSS.supports('selector(select:open)') && document.querySelector('select:open')) return; // it has its own keys
   if (e.key === 'Escape') {
     const open = sheets.find(([, s]) => !$(s).hidden);
     if (open) { closeSheets(); $(open[0]).focus(); }
+    else if (filling) setFill(false);
+    else if (full) setFull(false);
     else if (!$('playing').hidden) showPlaying(false, () => $('now').focus());
     else if (trail.length) goBack();
     else if ($('search').value) { $('search').value = ''; goTo(place.tab); }
@@ -1103,6 +1180,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.target.matches('input:not([type=range]),select')) return;
   if (e.key === '/') { e.preventDefault(); const find = () => $('search').focus(); $('playing').hidden ? find() : showPlaying(false, find); return; }
+  if (e.key === 'f' && !e.repeat) setFill(!filling);
   if (!$('playing').hidden && queue.length) {
     if (e.key === 'v') setVisual({ on: !visual.on });
     if (e.key === ',' || e.key === '.') stepVisual(e.key === '.' ? 1 : -1);
@@ -1122,6 +1200,7 @@ document.addEventListener('keydown', e => {
     listen('status', e => { if (!changing) show(e.payload); }),
     listen('devices', e => { out.devices = e.payload; drawOutput(); }),
     listen('problem', e => say(e.payload)),
+    listen('full', e => drawFull(e.payload)),
     listen('reading', e => reading(e.payload)),
   ]);
   drawOutput(await invoke('outputs'));

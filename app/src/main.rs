@@ -927,6 +927,12 @@ fn hear(app: State<'_, App>, reading: u32, after: f64) -> Reply<tauri::ipc::Resp
     Ok(tauri::ipc::Response::new(out))
 }
 
+/// The whole screen for the window. The page's own full screen does not work in every web view.
+#[tauri::command(async)]
+fn full_screen(window: tauri::WebviewWindow, on: bool) -> Reply<()> {
+    Ok(window.set_fullscreen(on).map_err(|e| e.to_string())?)
+}
+
 #[tauri::command(async)]
 fn hear_no_more(app: State<'_, App>) {
     app.tap.close();
@@ -1045,6 +1051,18 @@ fn main() {
                 let light = matches!(window.theme(), Ok(tauri::Theme::Light));
                 let _ = window.set_background_color(Some(if light { tauri::window::Color(254, 252, 252, 255) } else { tauri::window::Color(28, 20, 20, 255) }));
             }
+            // The system can end full screen as well, so the page is told what really happened.
+            if let Some(window) = app.get_webview_window("main") {
+                let (w, last) = (window.clone(), std::sync::atomic::AtomicBool::new(false));
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Resized(_) = event {
+                        let full = w.is_fullscreen().unwrap_or(false);
+                        if last.swap(full, Ordering::Relaxed) != full {
+                            let _ = w.emit("full", full);
+                        }
+                    }
+                });
+            }
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device))?;
             engine.set_repeat(settings.repeat)?;
@@ -1104,6 +1122,7 @@ fn main() {
             status,
             hear,
             hear_no_more,
+            full_screen,
             outputs,
             set_volume,
             set_output

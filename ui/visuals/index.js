@@ -2,6 +2,7 @@
 // It gets a kit of WebGL2 helpers once and returns a function that draws a frame:
 //   f.bands (64 notes, low to high), f.wave (512 points), f.bass, f.mid, f.treble, f.level, f.beat: how it sounds now
 //   f.colours: three colours of the cover; f.time, f.dt: seconds; f.width, f.height: pixels
+//   f.fit: multiply x and y by it, and a circle stays a circle on any screen
 import { follow } from './sound.js';
 import { kit } from './gl.js';
 
@@ -16,19 +17,23 @@ export const stage = (canvas, ask, calm, broken) => {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return null;
   const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, colours: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], frames: 0 };
-  let tools = null, draw = null, wanted = null, before = 0, timer = 0;
+  let tools = null, draw = null, wanted = null, before = 0, timer = 0, late = 0, share = 1;
   const step = now => {
     timer = requestAnimationFrame(step);
     // More than two pixels per point cannot be seen, only paid for.
-    const scale = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
-    if (!w || !draw) return;
+    // A whole screen gets as many as a 1440p one, and fewer when the computer cannot keep up.
+    const wide = canvas.clientWidth, high = canvas.clientHeight;
+    if (!wide || !draw) return;
+    const scale = Math.min(devicePixelRatio, 2, Math.sqrt(3.7e6 / (wide * high))) * share, w = Math.round(wide * scale), h = Math.round(high * scale);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const dt = Math.min(.05, Math.max(.001, (now - before) / 1000));
+    late = Math.max(0, late + (now - before > 24 && now - before < 200 ? 1 : -.5));
+    if (late > 40 && share > .5) { share *= .8; late = 0; }
     before = now;
     sound.frame(now, dt, f);
     if (f.quiet > 4) return; // paused: the picture has come to rest
     const slow = calm() ? .4 : 1;
-    f.dt = dt * slow; f.time += f.dt; f.width = w; f.height = h; f.frames++;
+    f.dt = dt * slow; f.time += f.dt; f.width = w; f.height = h; f.fit = [Math.min(1, h / w), Math.min(1, w / h)]; f.frames++;
     if (slow < 1) f.beat = 0;
     draw(f);
   };

@@ -13,6 +13,7 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 - Play keeps the order; Shuffle mixes, and switching it off puts the queue back in order. Repeat works on the queue or one song and is remembered.
 - The current song in the player bar opens Now Playing: the cover with the queue beside it. Esc or the same spot goes back.
 - A click on the cover shows a visualizer, a right click chooses one (keys: `v`, `,` and `.`). They are drawn with WebGL2; each is one file in `ui/visuals`, and `index.js` there tells how to add another. Their sound comes from a second, silent decoder (`crates/core/src/tap.rs`), so the output stays bit-perfect.
+- `F11` gives the player the whole screen, `f` only the visualizer or the cover; there the controls hide until the pointer moves. `Esc` goes one step back.
 - The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers.
 - Albums that exist in several qualities show as one; the best complete version leads.
 - The only things ever changed on the server are playlists, and only when asked to.

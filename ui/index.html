@@ -74,8 +74,9 @@
   <section id="playing" aria-label="Now playing" hidden>
     <div id="ambient" aria-hidden="true"></div>
     <button id="playing-close" class="icon" aria-label="Back to the library" title="Back to the library"><svg viewBox="0 0 24 24"><path d="M5.500 9l6.500 6.500L18.500 9"/></svg></button>
+    <button id="playing-full" class="icon" aria-label="Full screen" title="Full screen (F11)"><svg viewBox="0 0 24 24"><path class="off" d="M14 5h5v5M19 5l-5.500 5.500M10 19H5v-5M5 19l5.500-5.500"/><path class="on" d="M19 10h-5V5M14 10l5.500-5.500M5 14h5v5M10 14l-5.500 5.500"/></svg></button>
     <div id="playing-now">
-      <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" title="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
+      <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-fill" class="icon" aria-label="Fill the screen" title="Fill the screen (F)"><svg viewBox="0 0 24 24"><path class="off" d="M5 9.500V5h4.500M14.500 5H19v4.500M19 14.500V19h-4.500M9.500 19H5v-4.500"/><path class="on" d="M9.500 5v4.500H5M19 9.500h-4.500V5M14.500 19v-4.500H19M5 14.500h4.500V19"/></svg></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" title="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
       <div id="playing-text"><h1 id="playing-title" tabindex="-1"></h1><button id="playing-artist" class="link"></button><button id="playing-album" class="link"></button></div>
     </div>
     <aside id="queue" aria-label="Queue">
@@ -122,6 +123,7 @@
     <label for="section">Library</label><select id="section"></select>
     <label for="server">Server</label><select id="server"></select>
     <p id="account" class="soft"></p>
+    <button id="menu-full" class="quiet">Full screen</button>
     <button id="switch" class="quiet">Switch account or server</button>
     <button id="sign-out" class="quiet">Sign out</button>
   </div>

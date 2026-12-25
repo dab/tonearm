@@ -188,18 +188,19 @@ li:hover>.track,.track:hover{background:var(--fill)}.track:active{background:var
 
 /* ---- Now playing */
 
-#playing{position:absolute;inset:0;z-index:2;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(340px,38%,460px);gap:var(--side);padding:22px var(--side) calc(var(--bar) + 22px);background:var(--bg);overflow:hidden}
+#playing{position:absolute;inset:0;z-index:2;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(340px,38%,500px);gap:var(--side);padding:22px var(--side) calc(var(--bar) + 22px);background:var(--bg);overflow:hidden}
 #ambient{position:absolute;inset:-80px;opacity:.26;filter:blur(60px) saturate(1.5)}
 #ambient img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}#ambient img.in{opacity:1;transition:opacity 1s}
-#playing-close{position:absolute;left:20px;top:16px;z-index:1}
-#playing-now{position:relative;align-self:center;justify-self:center;width:min(100%,100vh - var(--bar) - 210px,620px);display:grid;gap:22px}
+#playing-close,#playing-full{position:absolute;left:20px;top:16px;z-index:1}#playing-full{left:62px}
+svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full #playing-full,.fill #visual-fill) .on{display:inline}
+#playing-now{position:relative;align-self:center;justify-self:center;width:min(100%,100vh - var(--bar) - 210px,900px);display:grid;gap:22px}
 #playing-cover{border-radius:14px;box-shadow:var(--lift),0 30px 70px light-dark(#2114172e,#0007)}
 /* A visualizer lies over the cover like a dark screen, in both themes. */
 #visual{position:absolute;inset:0;width:100%;height:100%;background:#0b0808;opacity:0;transition:opacity .35s}.visual #visual{opacity:1}
 #visual-switch{position:absolute;inset:0;z-index:1;width:100%;height:100%;border-radius:inherit;outline-offset:-4px}
-#visual-choose{position:absolute;right:12px;bottom:12px;z-index:2;color:#fff;background:#0009;backdrop-filter:var(--blur);box-shadow:inset 0 1px 0 #ffffff2e,0 0 0 1px #0003;opacity:0;transition:opacity .16s,transform .16s var(--out)}
-#visual-choose:hover:enabled{background:#000c}#playing-cover:hover #visual-choose:enabled,#visual-choose:is(:focus-visible,[aria-expanded=true]){opacity:1}
-#playing-title{font-size:clamp(22px,2.600vw,30px);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:.1em}
+#visual-choose,#visual-fill{position:absolute;right:12px;bottom:12px;z-index:2;color:#fff;background:#0009;backdrop-filter:var(--blur);box-shadow:inset 0 1px 0 #ffffff2e,0 0 0 1px #0003;opacity:0;transition:opacity .16s,transform .16s var(--out)}
+#visual-choose{right:60px}:is(#visual-choose,#visual-fill):hover:enabled{background:#000c}#playing-cover:hover :is(#visual-choose,#visual-fill):enabled,#visual-fill:focus-visible,#visual-choose:is(:focus-visible,[aria-expanded=true]){opacity:1}
+#playing-title{font-size:clamp(22px,2.600vw,30px);font-size:clamp(22px,min(2.600vw,3.600vh),44px);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:.1em}
 #playing-text{position:relative;--soft:color-mix(in srgb,var(--ink) 78%,#0000)}
 #playing-artist{font-size:18px;margin-top:6px}#playing-album{color:var(--soft);margin-top:2px}
 #queue{position:relative;display:flex;flex-direction:column;border-radius:20px;background:color-mix(in srgb,var(--sheet) 80%,#0000);box-shadow:inset 0 1px 0 var(--shine),0 0 0 1px var(--hair)}
@@ -297,6 +298,19 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
 #notice-text{margin-right:8px;padding-block:4px}
 #notice .quiet{flex:none}#notice .quiet:hover{background:#8883}#notice :focus-visible{outline-color:currentColor}
 
+/* ---- Only the visualizer, or only the cover, on the whole screen */
+
+.fill #playing{grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0 var(--side) var(--bar)}
+.fill :is(#queue,#playing-close,#playing-full){display:none}
+.fill #playing-now{display:grid;grid-template-columns:minmax(0,1fr);width:min(100vw - 2*var(--side),100vh - var(--bar) - 3vh - 170px);gap:3vh;padding:0}
+.fill.drawing{color-scheme:dark}/* the visualizers are dark, so what lies on them is too */
+.fill.drawing #playing-now{position:absolute;inset:0;width:auto;place-self:stretch}.fill.drawing #playing-text{display:none}
+.fill.drawing #playing-cover{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;box-shadow:none}.fill.drawing #playing-cover::after{display:none}
+.fill :is(#visual-choose,#visual-fill){position:fixed;right:var(--side);bottom:calc(var(--bar) + 16px)}.fill #visual-choose{right:calc(var(--side) + 48px)}
+.fill #bar{transition:opacity .3s,transform .4s var(--out)}.fill #bar::before{background:color-mix(in srgb,var(--raise) var(--solid),#0000)}
+.fill:not(.awake),.fill:not(.awake) *{cursor:none!important}
+.fill:not(.awake) #bar{opacity:0;transform:translateY(14px);pointer-events:none}.fill:not(.awake) #playing-cover :is(#visual-choose,#visual-fill){opacity:0;pointer-events:none}
+
 /* The small cover grows into the big one. */
 #app:not(.playing) #now-cover,.playing #playing-cover{view-transition-name:cover}
 ::view-transition-group(cover){animation-duration:.42s;animation-timing-function:cubic-bezier(.32,.72,0,1);z-index:1}
@@ -313,7 +327,7 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
 }
 @media(max-width:760px){
   #playing{grid-template:auto minmax(0,1fr)/minmax(0,1fr);gap:18px;padding:14px 16px calc(var(--bar) + 14px)}
-  #playing-close{left:auto;right:12px;top:10px}
+  #playing-close{left:auto;right:12px;top:10px}#playing-full{display:none}
   #playing-now{justify-self:stretch;width:auto;grid-template-columns:clamp(88px,24vh,200px) minmax(0,1fr);gap:18px;align-items:center;padding-right:36px}
 }
 @media(max-width:680px){
@@ -323,5 +337,5 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
   #album{grid-template-columns:minmax(0,1fr);gap:22px}#album-cover{position:relative;top:0;max-width:340px;width:100%}
   .welcome{grid-template-columns:1fr;align-content:center}.welcome svg{max-height:34vh}
 }
-@media(hover:none){#visual-choose:enabled{opacity:1}.extra{opacity:1}#queue-list .icon{opacity:1}#queue-list .track>:last-child{opacity:0}}
+@media(hover:none){:is(#visual-choose,#visual-fill):enabled{opacity:1}.extra{opacity:1}#queue-list .icon{opacity:1}#queue-list .track>:last-child{opacity:0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::picker(select){transition:none!important;animation:none!important}}

@@ -28,13 +28,13 @@ void main() {
   const dust = program(`#version 300 es
 precision highp float;
 layout(location=0) in vec4 place; layout(location=1) in vec4 speed;
-uniform float bands[${BANDS}], turn, pixels; ${PALETTE}
+uniform float bands[${BANDS}], turn, pixels; uniform vec2 fit; ${PALETTE}
 out vec3 light;
 void main() {
   float power = bands[int(speed.w * ${BANDS - 1}.)], c = cos(turn), s = sin(turn);
   vec3 p = vec3(place.x * c - place.z * s, place.y, place.x * s + place.z * c);
   float near = 1. / (2.6 - p.z);
-  gl_Position = vec4(p.xy * near * 2.3, 0, 1);
+  gl_Position = vec4(p.xy * near * 2.3 * fit / sqrt(min(fit.x, fit.y)), 0, 1); // a wide screen is filled a little more
   gl_PointSize = max(1.5, pixels * near * (.006 + .012 * power));
   light = tint(speed.w * .8 + abs(place.w) * .2) * (.035 + .55 * power * power) * near * 2.;
 }`, 'in vec3 light; out vec4 o; void main() { vec2 d = gl_PointCoord * 2. - 1.; o = vec4(light * exp(-dot(d, d) * 3.), 1); }');
@@ -74,7 +74,7 @@ void main() {
     old.size(f.width, f.height); now.size(f.width, f.height).into();
     fade({ t: old.texture, left: Math.exp(-f.dt / .16) }); fill();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    dust({ bands: f.bands, turn, pixels: f.height, colours: f.colours.flat() });
+    dust({ bands: f.bands, turn, pixels: Math.min(f.width, f.height), fit: f.fit, colours: f.colours.flat() });
     gl.bindVertexArray(from.list); gl.drawArrays(gl.POINTS, 0, COUNT);
     gl.disable(gl.BLEND);
     finish(now.texture, f, 1.1);
