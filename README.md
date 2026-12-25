@@ -16,7 +16,7 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 - The current song in the player bar opens Now Playing: the cover with the queue beside it. Esc or the same spot goes back.
 - A click on the cover shows a visualizer, a right click chooses one (keys: `v`, `,` and `.`). They are drawn with WebGL2; each is one file in `ui/visuals`, and `index.js` there tells how to add another. The picture follows the music: quiet parts stay small and dim beside the loudest part of the same song, and lively music moves faster, sharper and in stronger colours than calm music. Their sound comes from a second, silent decoder (`crates/core/src/tap.rs`), so the output stays bit-perfect.
 - `F11` gives the player the whole screen, `f` only the visualizer or the cover; there the controls hide until the pointer moves. `Esc` goes one step back.
-- The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers.
+- The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers. The menu offers six accents, 60 degrees of hue apart and equal in contrast; the greys lean with them. To add one, add a line to the list at the top of that file and a button in `ui/index.html`.
 - Albums that exist in several qualities show as one; the best complete version leads.
 - The only things ever changed on the server are playlists, and only when asked to.
 

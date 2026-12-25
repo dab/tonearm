@@ -4,17 +4,28 @@
 /* Light comes from above: surfaces have a bright upper edge and a soft shadow below.
    Only what floats over the music is translucent. Corners inside a surface have its
    radius less the padding, so both curves share a centre. */
+/* The accents, 60 degrees of hue apart. Lightness is solved for each so that all have the same
+   contrast (5.7:1 on white by day, 7.5:1 on the background by night); colourfulness is as far
+   as sRGB goes, up to that of the red. */
+:root,[data-accent=red]{--h:33;--day:.535 .185;--night:.745 .155}
+[data-accent=gold]{--h:93;--day:.514 .105;--night:.729 .149}
+[data-accent=green]{--h:153;--day:.499 .129;--night:.712 .155}
+[data-accent=cyan]{--h:213;--day:.505 .088;--night:.718 .125}
+[data-accent=blue]{--h:273;--day:.526 .185;--night:.735 .136}
+[data-accent=pink]{--h:333;--day:.538 .185;--night:.748 .155}
 :root{
   color-scheme:light dark;
-  /* OKLCH: lightness, colourfulness, hue. Greys share one warm hue (15), the accent has the
-     same hue (33) in both themes, and only lightness carries contrast. Text keeps at least
-     4.5:1 on every surface here, also on translucent ones over a black or white cover. */
-  --bg:light-dark(oklch(.992 .003 15),oklch(.2 .014 15)); --raise:light-dark(oklch(.966 .007 15),oklch(.245 .017 15)); --sheet:light-dark(#fff,oklch(.285 .019 15));
-  --ink:light-dark(oklch(.22 .022 15),oklch(.955 .008 15)); --soft:light-dark(oklch(.445 .024 15),oklch(.79 .019 15));
-  --accent:light-dark(oklch(.535 .185 33),oklch(.745 .155 33)); --on-accent:light-dark(#fff,oklch(.19 .035 33));
-  --fill:light-dark(oklch(.22 .022 15/.06),oklch(.955 .008 15/.08)); --fill-more:light-dark(oklch(.22 .022 15/.11),oklch(.955 .008 15/.14));
-  --hair:light-dark(oklch(.22 .022 15/.12),oklch(.955 .008 15/.09)); --shine:light-dark(#ffffffd9,#ffffff1a);
-  --thumb:light-dark(#fff,oklch(.42 .022 15));
+  /* OKLCH: lightness, colourfulness, hue. The accent has one hue in both themes and the greys
+     lean 18 degrees away from it, so they belong together. Only lightness carries contrast:
+     text keeps at least 4.5:1 on every surface here, also on translucent ones over a black or
+     white cover. */
+  --grey:calc(var(--h) - 18);
+  --bg:light-dark(oklch(.992 .003 var(--grey)),oklch(.2 .014 var(--grey))); --raise:light-dark(oklch(.966 .007 var(--grey)),oklch(.245 .017 var(--grey))); --sheet:light-dark(#fff,oklch(.285 .019 var(--grey)));
+  --ink:light-dark(oklch(.22 .022 var(--grey)),oklch(.955 .008 var(--grey))); --soft:light-dark(oklch(.445 .024 var(--grey)),oklch(.79 .019 var(--grey)));
+  --accent:light-dark(oklch(var(--day) var(--h)),oklch(var(--night) var(--h))); --on-accent:light-dark(#fff,oklch(.19 .035 var(--h)));
+  --fill:light-dark(oklch(.22 .022 var(--grey)/.06),oklch(.955 .008 var(--grey)/.08)); --fill-more:light-dark(oklch(.22 .022 var(--grey)/.11),oklch(.955 .008 var(--grey)/.14));
+  --hair:light-dark(oklch(.22 .022 var(--grey)/.12),oklch(.955 .008 var(--grey)/.09)); --shine:light-dark(#ffffffd9,#ffffff1a);
+  --thumb:light-dark(#fff,oklch(.42 .022 var(--grey)));
   --solid:85%; --blur:blur(28px) saturate(1.7);
   --low:0 1px 2px light-dark(#2114171f,#0006);
   --lift:0 1px 2px light-dark(#2114171a,#0005),0 8px 22px light-dark(#21141724,#0007);
@@ -258,7 +269,7 @@ svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full 
 .transport .icon:active:enabled svg{transform:none}
 #shuffle,#repeat{position:relative;color:var(--soft)}#shuffle svg,#repeat svg{width:20px;height:20px}#repeat-one{display:none}#repeat[data-mode=one] #repeat-one{display:inline}
 #shuffle[aria-pressed=true],#repeat:not([data-mode=off]){color:var(--accent)}#shuffle[aria-pressed=true]::after,#repeat:not([data-mode=off])::after{content:"";position:absolute;bottom:4px;left:18px;width:4px;height:4px;border-radius:50%;background:currentColor}
-#toggle{width:50px;height:50px;margin:0 4px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(#ffffff24,#fff0) var(--accent);color:var(--on-accent);box-shadow:inset 0 1px 0 #ffffff40,0 2px 8px light-dark(oklch(.535 .185 33/.3),#0006)}
+#toggle{width:50px;height:50px;margin:0 4px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(#ffffff14,#fff0) var(--accent);color:var(--on-accent);box-shadow:inset 0 1px 0 #ffffff40,0 2px 8px light-dark(oklch(var(--day) var(--h)/.3),#0006)}
 #toggle:hover:enabled{background-color:color-mix(in srgb,var(--accent) 90%,light-dark(#000,#fff))}
 #toggle:disabled{opacity:1;background:var(--fill);color:var(--soft);box-shadow:none}
 #toggle svg{width:26px;height:26px}#toggle-shape{transform-box:view-box;transform-origin:center}
@@ -281,6 +292,12 @@ svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full 
 #menu label,#filters label{font-size:13px;color:var(--soft);padding-left:2px}
 #menu .quiet,#filters .quiet{justify-self:start;margin-left:-6px}
 #account{font-size:13px;margin-bottom:4px}
+#accents{border:0;margin:4px 0 6px;padding:0;display:flex;justify-content:space-between}
+#accents legend{display:flex;justify-content:space-between;width:100%;padding:0 2px;margin-bottom:7px;font-size:13px;color:var(--soft)}
+#accents input{appearance:none;margin:0;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:light-dark(oklch(var(--day) var(--h)),oklch(var(--night) var(--h)));color:light-dark(#fff,oklch(.19 .035 var(--h)));box-shadow:inset 0 1px 0 #ffffff38,var(--low);transition:transform .2s var(--out)}
+#accents input:hover{transform:scale(1.08)}
+#accents input:checked::before{content:"";width:13px;height:6px;border:solid currentColor;border-width:0 0 2.500px 2.500px;transform:translateY(-2px) rotate(-45deg)}
+#accents input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #output{right:var(--side);bottom:calc(var(--bar) + 10px);transform-origin:60% 100%;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - var(--bar) - 30px);display:grid;gap:10px}
 #output h3{margin-top:8px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:10px 0;border-block:1px solid var(--hair)}
@@ -301,7 +318,7 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
 .choice{display:block;width:100%;padding:9px 12px;border-radius:10px}.choice:hover{background:var(--fill)}.choice b,.choice small{display:block}
 #editor{width:min(360px,calc(100vw - 16px));display:grid;gap:12px;transform-origin:20% 0}#delete{justify-self:start;margin-left:-6px}#editor p,#picker p{margin-bottom:14px}
 
-#notice{position:fixed;z-index:5;left:var(--side);bottom:calc(var(--bar) + 16px);width:max-content;max-width:min(620px,calc(100vw - 32px));display:flex;align-items:center;gap:6px;min-height:52px;padding:6px 6px 6px 20px;border-radius:26px;background:light-dark(oklch(.26 .02 15),oklch(.955 .008 15));color:light-dark(oklch(.955 .008 15),oklch(.22 .022 15));box-shadow:0 10px 34px #0005;transition:opacity .18s,transform .3s var(--out),display .18s allow-discrete}
+#notice{position:fixed;z-index:5;left:var(--side);bottom:calc(var(--bar) + 16px);width:max-content;max-width:min(620px,calc(100vw - 32px));display:flex;align-items:center;gap:6px;min-height:52px;padding:6px 6px 6px 20px;border-radius:26px;background:light-dark(oklch(.26 .02 var(--grey)),oklch(.955 .008 var(--grey)));color:light-dark(oklch(.955 .008 var(--grey)),oklch(.22 .022 var(--grey)));box-shadow:0 10px 34px #0005;transition:opacity .18s,transform .3s var(--out),display .18s allow-discrete}
 #notice[hidden]{opacity:0;transform:translateY(8px)}
 @starting-style{#notice:not([hidden]){opacity:0;transform:translateY(14px)}}
 #notice-text{margin-right:8px;padding-block:4px}

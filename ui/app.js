@@ -8,6 +8,15 @@ const make = (tag, props = {}, ...children) => {
   e.append(...children);
   return e;
 };
+// The accent. The record on the first screen stays red, like the icon.
+const setAccent = name => {
+  const all = [...$('accents').querySelectorAll('input')], pick = all.find(i => i.value === name) ?? all[0];
+  pick.checked = true;
+  document.documentElement.dataset.accent = pick.value;
+  $('accent-name').textContent = pick.title;
+};
+setAccent(localStorage.accent);
+$('accents').onchange = e => setAccent(localStorage.accent = e.target.value);
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const art = (path, size) => path ? `${convertFileSrc(path, 'art')}?${size}` : '';
 // Covers fade in when they have arrived, over an empty sleeve.
