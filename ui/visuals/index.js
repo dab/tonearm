@@ -18,7 +18,7 @@ export const visuals = [
 export const stage = (canvas, ask, calm, broken) => {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return null;
-  const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, cover: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], even: false, frames: 0 };
+  const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, cover: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], frames: 0 };
   let tools = null, draw = null, wanted = null, before = 0, timer = 0, late = 0, share = 1;
   const step = now => {
     timer = requestAnimationFrame(step);
@@ -32,7 +32,7 @@ export const stage = (canvas, ask, calm, broken) => {
     late = Math.max(0, late + (now - before > 24 && now - before < 200 ? 1 : -.5));
     if (late > 40 && share > .5) { share *= .8; late = 0; }
     before = now;
-    sound.frame(now, dt, f, f.even);
+    sound.frame(now, dt, f);
     if (f.quiet > 4) return; // paused: the picture has come to rest
     const slow = calm() ? .4 : 1;
     // The picture stays a little calmer than the music, so it goes with it and does not pull at the eye.

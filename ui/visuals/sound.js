@@ -26,7 +26,7 @@ export const follow = ask => {
   const raw = new Float32Array(BANDS), now64 = new Float32Array(BANDS), then64 = new Float32Array(BANDS), bands = new Float32Array(BANDS), wave = new Float32Array(WAVE);
   let reading = 0, begin = 0, end = 0, playing = false;
   let place = 0, since = 0, asked = 0, busy = false; // the clock: this place in the song, at that moment
-  let peak = .02, reach = .02, crest = 1, spread = 1, slow = 0, rest = 0, level = 0, beat = 0, quiet = 0;
+  let crest = 1, spread = 1, slow = 0, rest = 0, level = 0, beat = 0, quiet = 0;
   let sum = 0, top = 0, wanted = 0, known = 0, loud = 1, energy = .5, stir = .3, tick = 0;
   const at = now => place + (playing ? (now - since) / 1000 : 0);
 
@@ -63,7 +63,7 @@ export const follow = ask => {
 
   return {
     /** What is heard at this moment. The same object is filled again for every frame. */
-    frame(now, dt, out, even) {
+    frame(now, dt, out) {
       poll(now);
       const middle = Math.round(at(now) * RATE), from = middle - SIZE / 2, there = playing && from >= begin && middle + SIZE / 2 <= end;
       const get = i => playing && i >= begin && i < end ? store[i & KEEP - 1] : 0;
@@ -87,12 +87,11 @@ export const follow = ask => {
       // The chorus as a whole counts as full, not only its loudest moment: hence the 1.5.
       known += dt;
       top += (wanted - top) * (known < 3 ? 1 : ease(dt, 6));
-      loud += ((even ? 1 : between(2 ** ((power(middle, .3) - top + 1.5) / 10), 0, 1.1)) - loud) * ease(dt, .1);
+      loud += (between(2 ** ((power(middle, .3) - top + 1.5) / 10), 0, 1.1) - loud) * ease(dt, .1);
       // The bands and the wave show the shape of the sound, whatever its loudness.
       const near = Math.max(.003, 10 ** (power(middle, 1) / 20));
       crest = Math.max(1, high / near, crest * Math.exp(-dt / 7));
-      peak = Math.max(.012, high, peak * Math.exp(-dt / 7));
-      const full = even ? peak : crest * near;
+      const full = crest * near;
       let sum = 0, sharp = 0, bass = 0, mid = 0, treble = 0, low = 0;
       for (let b = 0; b < BANDS; b++) {
         const v = Math.min(1, Math.max(0, 1 + Math.log10(raw[b] / full + 1e-6) / 1.9)) ** 1.6;
@@ -107,7 +106,7 @@ export const follow = ask => {
         for (let b = 0; b < BANDS; b++) { sharp += Math.max(0, now64[b] - then64[b]) / BANDS; then64[b] = now64[b]; }
         stir += (sharp / tick - stir) * ease(tick, 2.5); tick = 0;
       }
-      energy += ((even ? .5 : between(.83 * (stir - .12) + .3 * loud - .05, 0, 1)) - energy) * ease(dt, .8);
+      energy += (between(.83 * (stir - .12) + .3 * loud - .05, 0, 1) - energy) * ease(dt, .8);
       // A beat: the low notes jump above their own average.
       slow += (low - slow) * ease(dt, .35);
       rest -= dt;
@@ -118,9 +117,8 @@ export const follow = ask => {
       let start = middle - WAVE / 2, swing = 0;
       for (let i = 0; i < 400; i++) if (get(start - i - 1) < 0 && get(start - i) >= 0) { start -= i; break; }
       for (let i = 0; i < WAVE; i++) swing = Math.max(swing, Math.abs(get(start + i)));
-      reach = Math.max(.02, swing, reach * Math.exp(-dt / 4));
       spread = Math.max(1, swing / near, spread * Math.exp(-dt / 4));
-      const tall = even ? reach : spread * near;
+      const tall = spread * near;
       for (let i = 0; i < WAVE; i++) wave[i] += (get(start + i) / tall - wave[i]) * ease(dt, .004);
       quiet = playing ? 0 : quiet + dt;
       return Object.assign(out, { bands, wave, bass, mid, treble, level, loud, energy, beat, quiet, playing, heard: there, place: at(now) });

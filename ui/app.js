@@ -861,7 +861,7 @@ const drawRepeat = mode => {
   $('repeat').setAttribute('aria-label', repeats[mode][1]);
 };
 $('repeat').onclick = async () => { try { drawRepeat(await call('repeat', { mode: repeats[$('repeat').dataset.mode][0] })); } catch {} };
-$('now').onclick = () => filling ? setFill(false) : showPlaying($('playing').hidden);
+$('now').onclick = () => filling ? setFill(false) : showPlaying(!opened);
 $('seek').oninput = () => { seeking = true; fill($('seek')); $('time').textContent = `${clock(+$('seek').value)} / ${clock(+$('seek').max)}`; };
 $('seek').onchange = async () => { await run('seek', { seconds: +$('seek').value }); seeking = false; };
 
@@ -911,6 +911,7 @@ const morph = async change => {
   t.ready.catch(() => {}); // the window changed its size meanwhile, or the next one began
   await t.finished.catch(() => {});
 };
+let opened = false; // known at once, while the view itself changes a moment later
 const showPlaying = (open, then, move = true) => {
   const change = () => {
     $('playing').hidden = !open;
@@ -922,14 +923,15 @@ const showPlaying = (open, then, move = true) => {
     drawVisual();
     then?.();
   };
-  if (open === !$('playing').hidden) return;
+  if (open === opened) return;
+  opened = open;
   if (filling) setFill(false);
   closeSheets();
   // The small cover in the player grows into the big one, and back.
   move ? morph(change) : change();
 };
 // On a filled screen the queue is one step back, in the player that still has the whole screen.
-$('queue-button').onclick = () => filling ? setFill(false, true) : showPlaying($('playing').hidden);
+$('queue-button').onclick = () => filling ? setFill(false, true) : showPlaying(!opened);
 $('playing-close').onclick = () => showPlaying(false);
 const drawArt = () => setArt($('playing-art'), art(queue[status.index]?.art, full ? 1600 : 900));
 
@@ -1017,7 +1019,6 @@ const drawVisual = async () => {
   if (!queue.length) setFill(false);
   $('visual-switch').disabled = $('visual-choose').disabled = !queue.length;
   $('visual-switch').setAttribute('aria-label', on ? 'Show the cover' : 'Show the visualizer');
-  $('visual-switch').title = `Click for ${on ? 'the cover' : 'a visualizer'}, right-click to choose`;
   if (!on || $('playing').hidden) {
     if (stage) { stage.stop(); run('hear_no_more'); }
     return;
@@ -1026,7 +1027,6 @@ const drawVisual = async () => {
     await loadVisuals();
     stage ??= kinds.stage($('visual'), args => invoke('hear', args), () => still.matches, lostVisual);
     if (!stage) return noVisual();
-    stage.facts.even = !!localStorage.visualEven;
     takeColours();
     if (visual.on && !$('playing').hidden) await stage.show(visual.id);
   } catch (e) { console.error(e); noVisual(); }
@@ -1048,13 +1048,6 @@ const setVisual = change => {
   return drawVisual();
 };
 const stepVisual = async by => { const all = (await loadVisuals()).visuals, at = all.findIndex(v => v.id === visual.id); setVisual({ on: true, id: visual.on ? all[(at + by + all.length) % all.length].id : visual.id }); };
-// To compare: with this on, quiet and loud, calm and lively all look alike, as they did at first.
-const compareVisual = () => {
-  if (!visual.on) return;
-  localStorage.visualEven = localStorage.visualEven ? '' : 'yes';
-  if (stage) stage.facts.even = !!localStorage.visualEven;
-  say(localStorage.visualEven ? 'Old look: always the same strength' : 'New look: follows loudness and energy');
-};
 $('visual-switch').onclick = () => setVisual({ on: !visual.on });
 const visualMenu = async (x, top, bottom) => {
   await loadVisuals();
@@ -1191,7 +1184,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'f' && !e.repeat) setFill(!filling);
   if (!$('playing').hidden && queue.length) {
     if (e.key === 'v') setVisual({ on: !visual.on });
-    if (e.key === 'c' && !e.repeat) compareVisual();
     if (e.key === ',' || e.key === '.') stepVisual(e.key === '.' ? 1 : -1);
   }
   if (e.key === ' ' && !(byKeys && e.target.matches('button')) && queue.length) { e.preventDefault(); run('control', { action: 'toggle' }); }
