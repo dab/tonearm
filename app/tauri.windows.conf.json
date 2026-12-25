@@ -1,0 +1,3 @@
+{
+  "bundle": { "resources": { "../vendor/mpv/windows-x64/libmpv-2.dll": "libmpv-2.dll" } }
+}

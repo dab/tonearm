@@ -1,0 +1,44 @@
+# Tonearm
+
+A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Plex Pass needed.
+
+- `crates/core` – Plex access, queue and audio engine (libmpv), with no user interface code
+- `app` – the desktop shell (Tauri 2)
+- `ui` – the interface: plain HTML, CSS and JavaScript, no build step
+
+## How it keeps things
+
+- The library is read once in the background, kept in the app's cache folder and read again when the server says it changed. Signing out deletes it.
+- The queue and the place in it are saved there too, and come back paused.
+- Albums that exist in several qualities show as one; the best complete version leads.
+- The only things ever changed on the server are playlists, and only when asked to.
+
+## Build
+
+Needs Rust, Node and the platform's C++ tools. libmpv is loaded at run time:
+
+- **Windows:** put `libmpv-2.dll` in `vendor/mpv/windows-x64` (from the "dev" builds listed on mpv.io)
+- **macOS:** `brew install mpv` (not tested yet)
+- **Linux:** install your distribution's `libmpv2` package (not tested yet)
+
+```
+npx @tauri-apps/cli@2 build --no-bundle
+```
+
+## Test
+
+```
+cargo test -p tonearm-core
+cargo test -p tonearm-core -- --ignored --nocapture hardware   # plays silence on every output
+node tools/test-server.mjs                                     # a stand-in Plex server
+```
+
+
+Two read-only checks run against a real server on this network and make no sound:
+
+```
+cargo run --release -p tonearm-core --example check_server
+cargo run --release -p tonearm-core --example check_library -- library.json
+```
+
+Development builds use the stand-in server when `TONEARM_TEST_SERVER=http://127.0.0.1:32499` is set.

@@ -1,0 +1,18 @@
+[package]
+name = "tonearm-core"
+version.workspace = true
+edition.workspace = true
+description = "Plex access and audio engine, independent of any user interface"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+libloading = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+url = "2"
+if-addrs = "0.13"
+unicode-normalization = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

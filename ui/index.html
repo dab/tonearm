@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tonearm</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="welcome" class="welcome" hidden>
+  <svg viewBox="0 0 480 480" aria-hidden="true">
+    <circle cx="230" cy="250" r="220" class="disc"/>
+    <circle cx="230" cy="250" r="186" class="groove"/><circle cx="230" cy="250" r="152" class="groove"/><circle cx="230" cy="250" r="118" class="groove"/>
+    <circle cx="230" cy="250" r="74" class="label"/><circle cx="230" cy="250" r="8" class="disc"/>
+    <path d="M430 60V270L330 372" class="arm"/><circle cx="430" cy="60" r="30" class="pivot"/>
+  </svg>
+  <div>
+    <h1>Your music, exactly as recorded</h1>
+    <p id="welcome-text" role="status"></p>
+    <div id="nearby"></div>
+    <p class="row" id="choices">
+      <button id="retry" class="primary" hidden>Try again</button>
+      <button id="sign-in" class="primary">Sign in with Plex</button>
+      <button id="by-address" class="quiet" aria-expanded="false" aria-controls="address-form">Enter an address</button>
+      <button id="stay" class="quiet" hidden>Back to my music</button>
+    </p>
+    <form id="address-form" class="row" hidden>
+      <input id="address" aria-label="Server address" placeholder="192.168.1.20" autocomplete="off" spellcheck="false"><button class="primary">Connect</button>
+    </form>
+    <p class="row" id="waiting" hidden>
+      <button id="open-page" class="primary">Open in browser</button>
+      <button id="copy-page" class="primary">Copy link</button>
+      <button id="cancel" class="quiet">Cancel</button>
+    </p>
+  </div>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <button id="back" class="icon" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <input id="search" type="search" placeholder="Find an artist, album or song" aria-label="Find an artist, album or song" autocomplete="off" spellcheck="false">
+    <div class="segments" id="tabs" role="group" aria-label="Browse by">
+      <button data-tab="albums" aria-pressed="true">Albums</button><button data-tab="artists" aria-pressed="false">Artists</button><button data-tab="playlists" aria-pressed="false">Playlists</button>
+    </div>
+    <button id="filter-button" class="icon" aria-label="Sort and filter" aria-expanded="false" aria-controls="filters"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    <button id="menu-button" class="icon" aria-label="Library and account" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+  </header>
+
+  <main id="view">
+    <section id="albums">
+      <h1 id="artist-name" tabindex="-1" hidden></h1>
+      <div id="summary"><span id="count" role="status"></span><span id="chips"></span><span id="reading" class="soft" hidden></span></div>
+      <div id="people" hidden></div>
+      <div id="songs" hidden><h2>Songs</h2><ol id="song-list"></ol><button id="more-songs" class="quiet" hidden></button></div>
+      <h2 id="albums-title" hidden>Albums</h2>
+      <p id="empty" class="empty" hidden></p><div id="grid"></div><div id="more"></div>
+    </section>
+    <section id="album" hidden>
+      <img id="album-art" alt="">
+      <div>
+        <h1 id="album-title" tabindex="-1"></h1>
+        <button id="album-artist"></button>
+        <p id="album-facts" class="soft"></p>
+        <div class="row"><button id="play-album" class="primary">Play album</button><button id="add-album" class="quiet" aria-expanded="false" aria-controls="adding">Add to…</button><button id="edit-playlist" class="quiet" aria-expanded="false" aria-controls="editor" hidden>Edit</button></div>
+        <p id="about" hidden></p><button id="about-more" class="quiet" hidden>Show all</button>
+        <div id="versions" role="group" aria-label="Versions" hidden></div>
+        <ol id="tracks"></ol>
+        <p id="folder" class="soft" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <aside id="queue" class="sheet" aria-label="Queue" hidden>
+    <div class="queue-head"><div><h2>Queue</h2><span id="queue-facts" class="soft"></span></div>
+      <button id="queue-undo" class="quiet" hidden>Undo</button><button id="queue-clear" class="quiet">Clear</button></div>
+    <p id="queue-empty" class="soft">Nothing here yet. Play an album, or use + next to a song.</p>
+    <ol id="queue-list"></ol>
+    <button id="queue-save" class="quiet">Save as playlist</button>
+  </aside>
+
+  <div id="adding" class="sheet" role="dialog" aria-label="Add to" hidden>
+    <button id="add-next">Play next</button><button id="add-last">Add to queue</button><button id="add-playlist">Add to playlist…</button>
+  </div>
+
+  <div id="picker" class="sheet" role="dialog" aria-labelledby="picker-title" hidden>
+    <h2 id="picker-title"></h2>
+    <form id="new-playlist"><input id="new-name" aria-label="Name of a new playlist" placeholder="New playlist" autocomplete="off"><button class="primary">Create</button></form>
+    <div id="picker-list"></div>
+    <div id="picker-twice" hidden><p id="twice-text"></p><div class="row"><button id="twice-new" class="primary">Add only new</button><button id="twice-all" class="quiet">Add anyway</button><button id="twice-none" class="quiet">Cancel</button></div></div>
+  </div>
+
+  <div id="editor" class="sheet" role="dialog" aria-label="Edit playlist" hidden>
+    <form id="rename"><input id="rename-to" aria-label="Playlist name" autocomplete="off"><button class="primary">Rename</button></form>
+    <button id="delete" class="quiet">Delete playlist…</button>
+    <div id="delete-sure" hidden><p id="delete-text"></p><div class="row"><button id="delete-yes" class="primary">Delete</button><button id="delete-no" class="quiet">Keep it</button></div></div>
+  </div>
+
+  <div id="filters" class="sheet" role="dialog" aria-label="Sort and filter" hidden>
+    <label for="sort">Sort by</label>
+    <select id="sort"><option value="added">Recently added</option><option value="artist">Artist</option><option value="title">Title</option><option value="newest">Year, newest first</option><option value="oldest">Year, oldest first</option></select>
+    <label for="genre">Genre</label><select id="genre"></select>
+    <label for="decade">Decade</label><select id="decade"></select>
+    <label for="quality">Sound quality</label>
+    <select id="quality"><option value="">Any</option><option value="hi-res">Hi-res, better than CD</option><option value="lossless">Lossless, CD quality</option><option value="compressed">Compressed, like MP3</option></select>
+    <label for="tidy">Needs tidying</label><select id="tidy"></select>
+    <button id="clear" class="quiet">Clear filters</button>
+  </div>
+
+  <div id="menu" class="sheet" hidden>
+    <label for="section">Library</label><select id="section"></select>
+    <label for="server">Server</label><select id="server"></select>
+    <p id="account" class="soft"></p>
+    <button id="switch" class="quiet">Switch account or server</button>
+    <button id="sign-out" class="quiet">Sign out</button>
+  </div>
+
+  <div id="output" class="sheet" role="dialog" aria-label="Sound output" hidden>
+    <h2 id="verdict"></h2>
+    <p id="explain" class="soft"></p>
+    <dl id="path"></dl>
+    <button id="full-volume" class="quiet" hidden>Set volume to 100%</button>
+    <div class="segments wide" id="mode" role="group" aria-label="Mode for this output">
+      <button data-pure="true">Pure</button><button data-pure="false">Shared</button>
+    </div>
+    <p id="mode-text" class="soft"></p>
+    <h3>Play through</h3>
+    <div id="devices"></div>
+  </div>
+
+  <footer id="bar">
+    <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position in track" disabled>
+    <button id="now" aria-label="Go to the album being played" disabled><img id="now-art" alt="" hidden><span><b id="now-title">Nothing playing</b><small id="now-artist">Pick an album to start</small></span></button>
+    <div class="transport">
+      <button id="previous" class="icon" aria-label="Previous track" disabled><svg viewBox="0 0 24 24" class="solid"><path d="M7 5h2.5v14H7zM19 5v14L10 12z"/></svg></button>
+      <button id="toggle" aria-label="Play" disabled><svg viewBox="0 0 24 24" class="solid"><path id="toggle-shape" d="M8 5v14l11-7z"/></svg></button>
+      <button id="next" class="icon" aria-label="Next track" disabled><svg viewBox="0 0 24 24" class="solid"><path d="M14.500 5H17v14h-2.500zM5 5v14l9-7z"/></svg></button>
+    </div>
+    <div class="side">
+      <span id="time" class="soft"></span>
+      <button id="signal" aria-expanded="false" aria-controls="output"><i></i><span id="signal-text">Output</span></button>
+      <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
+      <button id="queue-button" class="icon" aria-label="Queue" aria-expanded="false" aria-controls="queue"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/></svg></button>
+    </div>
+  </footer>
+</div>
+
+<div id="notice" role="status" hidden><span id="notice-text"></span><button id="notice-undo" class="quiet" hidden>Undo</button><button id="notice-close" class="quiet">Dismiss</button></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+[package]
+name = "tonearm"
+version.workspace = true
+edition.workspace = true
+description = "A minimal, bit-perfect music player for Plex"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tonearm-core = { path = "../crates/core" }
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+open = "5"
+uuid = { version = "1", features = ["v4"] }
+keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+percent-encoding = "2"
+tauri-plugin-single-instance = "2"
