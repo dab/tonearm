@@ -14,6 +14,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tonearm_core::discover;
 use tonearm_core::engine::{Device, Engine, Item, Notice, Profile, Repeat, Status};
+use tonearm_core::eq::{self, Eq, Headphones};
 use tonearm_core::library::{Library, Shelf, Shown, Songs};
 use tonearm_core::plex::{self, Artist, Entry, Pin, Playlist, Plex, Section, Server, Track};
 use tonearm_core::shuffle;
@@ -198,6 +199,16 @@ struct Outputs {
     devices: Vec<Device>,
     device: String,
     profile: Profile,
+    equalizer: Equalizer,
+}
+
+#[derive(Serialize)]
+struct Equalizer {
+    /// False with another libmpv than Tonearm's own.
+    available: bool,
+    eq: Eq,
+    /// How far everything is turned down to make room for the boosts, in decibels.
+    preamp: f64,
 }
 
 fn save(path: &Path, value: &impl Serialize) {
@@ -248,12 +259,17 @@ impl App {
             .ok_or_else(|| String::from("Not connected to a Plex server").into())
     }
 
+    fn equalizer(&self, eq: Eq) -> Equalizer {
+        Equalizer { available: self.engine.can_equalize(), preamp: eq.preamp(), eq }
+    }
+
     fn outputs(&self) -> Outputs {
         let s = lock(&self.settings);
         Outputs {
             devices: self.engine.devices(),
             device: s.device.clone(),
             profile: s.profile(&s.device),
+            equalizer: self.equalizer(s.equalizer(&s.device)),
         }
     }
 }
@@ -1049,15 +1065,12 @@ fn set_volume(app: State<'_, App>, volume: f64, save: bool) -> Reply<()> {
 /// Changes device, mode or both. The volume never jumps when Pure is switched on.
 #[tauri::command(async)]
 fn set_output(app: State<'_, App>, device: String, pure: Option<bool>) -> Reply<Outputs> {
-    let profile = {
+    let (profile, eq) = {
         let s = lock(&app.settings);
         let known = s.profile(&device);
-        Profile {
-            pure: pure.unwrap_or(known.pure),
-            ..known
-        }
+        (Profile { pure: pure.unwrap_or(known.pure), ..known }, s.equalizer(&device))
     };
-    app.engine.set_output(&device, profile)?;
+    app.engine.set_output(&device, profile, &eq)?;
     {
         let mut s = lock(&app.settings);
         s.profiles.insert(device.clone(), profile);
@@ -1065,6 +1078,37 @@ fn set_output(app: State<'_, App>, device: String, pure: Option<bool>) -> Reply<
         s.save();
     }
     Ok(app.outputs())
+}
+
+/// The equalizer belongs to the device in use as well.
+#[tauri::command(async)]
+fn set_equalizer(app: State<'_, App>, eq: Eq, save: bool) -> Reply<Equalizer> {
+    let eq = eq.tidy();
+    app.engine.set_equalizer(&eq)?;
+    let mut s = lock(&app.settings);
+    let device = s.device.clone();
+    s.equalizers.insert(device, eq.clone());
+    if save {
+        s.save();
+    }
+    drop(s);
+    Ok(app.equalizer(eq))
+}
+
+#[tauri::command(async)]
+fn find_headphones(query: String) -> Vec<Headphones> {
+    eq::find(&query)
+}
+
+#[tauri::command(async)]
+fn headphones(id: usize) -> Reply<Eq> {
+    Ok(eq::preset(id).ok_or_else(|| "These headphones are not in the list".to_string())?)
+}
+
+/// The text of a file, and how many of its filters Tonearm cannot do.
+#[tauri::command(async)]
+fn read_equalizer(text: String) -> Reply<(Eq, usize)> {
+    Ok(eq::read(&text)?)
 }
 
 /// Serves `art://localhost/<path on the Plex server>?<size>`, so the page never sees the token.
@@ -1140,7 +1184,7 @@ fn main() {
                 window::prepare(&window);
             }
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
-            engine.set_output(&settings.device, settings.profile(&settings.device))?;
+            engine.set_output(&settings.device, settings.profile(&settings.device), &settings.equalizer(&settings.device))?;
             engine.set_repeat(settings.repeat)?;
             let tap = Tap::new(engine_dirs(app.handle()), app.path().app_cache_dir()?.join(if cfg!(debug_assertions) { "hearing.dev" } else { "hearing" }));
             app.manage(App {
@@ -1207,6 +1251,10 @@ fn main() {
             full_screen,
             outputs,
             set_volume,
+            set_equalizer,
+            find_headphones,
+            headphones,
+            read_equalizer,
             set_output
         ])
         .build(tauri::generate_context!())

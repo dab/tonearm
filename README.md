@@ -18,6 +18,7 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 - A click on the cover shows a visualizer, a right click chooses one (keys: `v`, `,` and `.`). They are drawn with WebGL2; each is one file in `ui/visuals`, and `index.js` there tells how to add another. The picture follows the music: quiet parts stay small and dim beside the loudest part of the same song, and lively music moves faster, sharper and in stronger colours than calm music. Their sound comes from a second, silent decoder (`crates/core/src/tap.rs`), so the output stays bit-perfect.
 - `F11` gives the player the whole screen, `f` only the visualizer or the cover; there the controls hide until the pointer moves. `Esc` goes one step back.
 - The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers. The menu offers six accents, 60 degrees of hue apart and equal in contrast; the greys lean with them. To add one, add a line to the list at the top of that file and a button in `ui/index.html`.
+- The equalizer has up to 32 bands (bell, low and high shelf) and belongs to the output, so headphones and loudspeakers keep their own. It works inside Tonearm's build of libmpv (`tools/mpv/shape.c`), after the songs are joined: in 64-bit, with dither, and blended in whenever something changes. Switched off, with the volume at 100%, it does not touch a sample. Everything is turned down just enough for the highest boost. Presets for about 6,000 headphones come from [AutoEq](https://github.com/jaakkopasanen/AutoEq), made by `tools/headphones.mjs`; files of AutoEq, Equalizer APO and Room EQ Wizard can be opened too.
 - Albums that exist in several qualities show as one; the best complete version leads.
 - The only things ever changed on the server are playlists, and only when asked to.
 - AI apps on this computer can search the library, see what plays and fill the queue, once that is switched on in the menu. They come through a pipe of the same user, never over the network, and can use only songs that are in the library. What they change is announced and can be undone. They cannot reach the volume, the output, playlists or files, and get no address, sign-in or path.
@@ -26,11 +27,11 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 
 Needs Rust, Node and the platform's C++ tools. libmpv is loaded at run time:
 
-- **Windows:** put `libmpv-2.dll` in `vendor/mpv/windows-x64`, from an `mpv-dev-lgpl` build of [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases)
+- **Windows:** `sh tools/libmpv.sh <work folder> vendor/mpv/windows-x64 windows`, on Linux or in WSL: Debian 13 with `gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm git pkgconf python3-jinja2 make gcc`
 - **macOS:** `sh tools/libmpv.sh <work folder> vendor/mpv/macos-arm64`, with meson, ninja and nasm from Homebrew
 - **Linux:** `sh tools/libmpv.sh <work folder> vendor/mpv/linux-x64`; the packages it needs are listed in `.github/workflows/build.yml`
 
-The script builds libmpv for sound only, without GPL parts.
+The script builds libmpv for sound only, without GPL parts, and adds Tonearm's own volume, equalizer and dither from `tools/mpv`. Another libmpv works as well, without the equalizer.
 
 ```
 npx @tauri-apps/cli@2 build --no-bundle                             # Windows
@@ -40,7 +41,7 @@ sh tools/flatpak.sh target/release/bundle/deb/*.deb Tonearm.flatpak # any Linux,
 
 GitHub builds the macOS and Linux apps after every push. The macOS app is not signed by a registered developer, so the first start needs System Settings > Privacy & Security > Open Anyway.
 
-Before sharing a built Windows app, put the licenses of everything in it next to it. With another build of libmpv, update `licenses/libmpv.txt` first.
+Before sharing a built Windows app, put the licenses of everything in it next to it.
 
 ```
 node tools/licenses.mjs dist/Tonearm
@@ -73,4 +74,4 @@ Development builds use the stand-in server when `TONEARM_TEST_SERVER=http://127.
 
 ## License
 
-[MIT](LICENSE). The font, Instrument Sans, is under the [SIL Open Font License](ui/fonts/LICENSE). Music plays through [libmpv](licenses/libmpv.txt), a separate file under the LGPL.
+[MIT](LICENSE). The font, Instrument Sans, is under the [SIL Open Font License](ui/fonts/LICENSE). The headphone presets are from [AutoEq](licenses/AutoEq.txt), under MIT. Music plays through libmpv, a separate file under the LGPL; so is Tonearm's change to it in `tools/mpv`.

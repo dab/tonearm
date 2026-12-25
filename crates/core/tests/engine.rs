@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use tonearm_core::eq::{Band, Eq, Kind};
 use tonearm_core::engine::{Engine, Item, Notice, Profile, Repeat, Status};
 use tonearm_core::signal::Verdict;
 use tonearm_core::tap::{Tap, RATE};
@@ -168,10 +169,13 @@ fn queue_controls_work_and_position_survives_an_output_change() {
     e.seek(10.0).unwrap();
     r.until("seek to 10 s", |s| s.position > 10.0 && s.position < 12.0);
 
-    e.set_output("auto", Profile { pure: true, volume: 40.0 }).unwrap();
+    e.set_output("auto", Profile { pure: true, volume: 40.0 }, &Eq::default()).unwrap();
     let s = r.until("resumed after the change", |s| s.playing && s.duration > 0.0 && s.position > 10.3);
     assert!(s.index == Some(2) && s.position < 13.0, "{s:?}");
     assert_eq!(s.signal.map(|s| s.verdict), Some(Verdict::Shared), "a fake output must never be called exclusive");
+
+    e.set_output("auto", Profile { pure: false, volume: 40.0 }, &Eq::default()).unwrap();
+    r.until("resumed in the other mode", |s| s.playing && s.duration > 0.0 && s.position > 10.3);
 
     e.previous().unwrap();
     r.until("restarted track 3", |s| s.index == Some(2) && s.position < 2.0);
@@ -274,12 +278,71 @@ fn an_output_that_cannot_open_stops_playback_and_keeps_the_place() {
     let items: Vec<Item> =
         (0..3).map(|i| wav(&dir.join(format!("{i}.wav")), &vec![0; 44100 * 2 * 5], 44100, 16)).collect();
     let r = rig(&[]);
-    r.engine.set_output("wasapi/{not-a-real-device}", Profile { pure: true, volume: 100.0 }).unwrap();
+    r.engine.set_output("wasapi/{not-a-real-device}", Profile { pure: true, volume: 100.0 }, &Eq::default()).unwrap();
     r.engine.play(items, 1).unwrap();
     let p = r.problem();
     assert!(p.contains("output") || p.contains("Output"), "{p}");
     let s = r.until("stopped", |s| !s.playing);
     assert_eq!(s.index, Some(1));
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// The equalizer runs across the join of two tracks as if they were one, and leaves no trace when off.
+#[test]
+fn the_equalizer_works_across_a_join_and_disappears_when_off() {
+    let half = 44100;
+    let tone = |from: usize| -> Vec<i32> {
+        (from..from + half).flat_map(|i| [((i as f64 * 60.0 * std::f64::consts::TAU / 44100.0).sin() * 2e6) as i32; 2]).collect()
+    };
+    let play = |name: &str, eq: &Eq, volume: f64| {
+        let dir = folder(name);
+        let items = vec![wav(&dir.join("1.wav"), &tone(0), 44100, 24), wav(&dir.join("2.wav"), &tone(half), 44100, 24)];
+        let out = dir.join("out.pcm");
+        let r = rig(&[("ao", "pcm"), ("ao-pcm-file", out.to_str().unwrap()), ("ao-pcm-waveheader", "no"), ("ao-pcm-append", "yes")]);
+        assert!(r.engine.can_equalize());
+        r.engine.set_output("auto", Profile { pure: true, volume }, eq).unwrap();
+        r.engine.play(items, 0).unwrap();
+        r.until("the end of the queue", |s| !s.playing && s.index == Some(0));
+        drop(r);
+        std::thread::sleep(Duration::from_millis(300));
+        let data = std::fs::read(&out).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        data.chunks_exact(8).map(|b| f64::from(i32::from_le_bytes([b[0], b[1], b[2], b[3]])) / 256.0).collect::<Vec<_>>()
+    };
+    let band = |gain| Eq { on: true, bands: vec![Band { kind: Kind::Peak, frequency: 60.0, gain, q: 1.0 }], ..Eq::default() };
+    let level = |s: &[f64]| s.iter().fold(0.0, |m: f64, v| m.max(v.abs()));
+    let whole: Vec<f64> = tone(0).into_iter().chain(tone(half)).step_by(2).map(f64::from).collect();
+
+    assert_eq!(play("eq-off", &Eq { on: false, ..band(6.0) }, 100.0), whole);
+    let cut = play("eq-cut", &band(-6.0), 100.0);
+    assert_eq!(cut.len(), whole.len());
+    assert!((level(&cut[half / 2..]) / 2e6 - 0.5012).abs() < 0.0005, "{}", level(&cut[half / 2..]));
+    // A tone this low bends very little from sample to sample; a click would stand out.
+    let bend = |s: &[f64]| s.windows(3).fold(0.0, |m: f64, w| m.max((w[0] - 2.0 * w[1] + w[2]).abs()));
+    assert!(bend(&cut[half - 200..half + 200]) < 82.0, "{}", bend(&cut[half - 200..half + 200]));
+    let quiet = play("eq-quiet", &Eq::default(), 10.0);
+    assert!((level(&quiet) - 2000.0).abs() < 3.0, "{}", level(&quiet));
+}
+
+/// Turning the bass down moves the edges of a full square wave apart, so its peaks grow.
+#[test]
+fn peaks_that_became_too_loud_are_counted() {
+    let dir = folder("eq-loud");
+    let square = (0..44100 * 5).flat_map(|i| [if i / 200 % 2 == 0 { 32767 } else { -32767 }; 2]).collect::<Vec<i32>>();
+    let r = rig(&[("ao", "null")]);
+    let mut eq = Eq { on: true, bands: vec![Band { kind: Kind::Low, frequency: 100.0, gain: -6.0, q: 0.7 }], ..Eq::default() };
+    r.engine.set_output("auto", Profile { pure: true, volume: 100.0 }, &eq).unwrap();
+    r.engine.play(vec![wav(&dir.join("1.wav"), &square, 44100, 16)], 0).unwrap();
+    r.until("a count", |s| s.clipped > 0);
+    r.engine.set_volume(80.0).unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    let before = r.engine.status().clipped;
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(r.engine.status().clipped, before, "turning it down is the cure");
+    eq.on = false;
+    r.engine.set_equalizer(&eq).unwrap();
+    assert_eq!(r.engine.status().clipped, 0);
+    drop(r);
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -293,7 +356,7 @@ fn hardware() {
         let item = wav(&dir.join(format!("{rate}.wav")), &vec![0; rate as usize * 2 * 5], rate, bits);
         for d in r.engine.devices().into_iter().skip(1) {
             for pure in [true, false] {
-                r.engine.set_output(&d.id, Profile { pure, volume: 100.0 }).unwrap();
+                r.engine.set_output(&d.id, Profile { pure, volume: 100.0 }, &Eq::default()).unwrap();
                 r.engine.play(vec![item.clone()], 0).unwrap();
                 let end = Instant::now() + Duration::from_millis(2500);
                 let mut s = r.engine.status();

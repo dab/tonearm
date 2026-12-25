@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tonearm_core::engine::{Profile, Repeat, SYSTEM_DEVICE};
+use tonearm_core::eq::Eq;
 
 /// A server on this network that is used without a Plex account.
 #[derive(Clone, Serialize, Deserialize)]
@@ -26,6 +27,8 @@ pub struct Settings {
     pub section: Option<String>,
     pub device: String,
     pub profiles: HashMap<String, Profile>,
+    /// Headphones and loudspeakers need different ones, so each device keeps its own.
+    pub equalizers: HashMap<String, Eq>,
     pub repeat: Repeat,
     /// AI apps on this computer may use the library and the queue.
     pub ai: bool,
@@ -42,6 +45,7 @@ impl Default for Settings {
             section: None,
             device: SYSTEM_DEVICE.into(),
             profiles: HashMap::new(),
+            equalizers: HashMap::new(),
             repeat: Repeat::Off,
             ai: false,
             path: PathBuf::new(),
@@ -81,6 +85,10 @@ impl Settings {
 
     pub fn profile(&self, device: &str) -> Profile {
         self.profiles.get(device).copied().unwrap_or_default()
+    }
+
+    pub fn equalizer(&self, device: &str) -> Eq {
+        self.equalizers.get(device).cloned().unwrap_or_default()
     }
 }
 

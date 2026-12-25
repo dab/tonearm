@@ -1,0 +1,201 @@
+diff --git a/audio/out/ao.c b/audio/out/ao.c
+index 4e5e9e3..9bc7568 100644
+--- a/audio/out/ao.c
++++ b/audio/out/ao.c
+@@ -26,6 +26,7 @@
+ #include "config.h"
+ #include "ao.h"
+ #include "internal.h"
++#include "shape.h"
+ #include "audio/format.h"
+ 
+ #include "options/options.h"
+@@ -192,7 +193,7 @@ static struct ao *ao_alloc(bool probing, struct mpv_global *global,
+     ao->priv = m_config_group_from_desc(ao, ao->log, global, &desc, name);
+     if (!ao->priv)
+         goto error;
+-    ao_set_gain(ao, 1.0f);
++    ao->shape = shape_create(ao);
+     return ao;
+ error:
+     talloc_free(ao);
+@@ -610,55 +611,19 @@ void ao_print_devices(struct mpv_global *global, struct mp_log *log,
+     ao_hotplug_destroy(hp);
+ }
+ 
+-void ao_set_gain(struct ao *ao, float gain)
++void ao_set_gain(struct ao *ao, float gain, const char *shape)
+ {
+-    atomic_store(&ao->gain, gain);
++    shape_set(ao->shape, shape, gain);
+ }
+ 
+-#define MUL_GAIN_i(d, num_samples, gain, low, center, high)                     \
+-    for (int n = 0; n < (num_samples); n++)                                     \
+-        (d)[n] = MPCLAMP(                                                       \
+-            ((((int64_t)((d)[n]) - (center)) * (gain) + 128) >> 8) + (center),  \
+-            (low), (high))
+-
+-#define MUL_GAIN_f(d, num_samples, gain)                                        \
+-    for (int n = 0; n < (num_samples); n++)                                     \
+-        (d)[n] = (d)[n] * (gain)
+-
+-static void process_plane(struct ao *ao, void *data, int num_samples)
++int ao_get_clipped(struct ao *ao)
+ {
+-    float gain = atomic_load_explicit(&ao->gain, memory_order_relaxed);
+-    int gi = lrint(256.0 * gain);
+-    if (gi == 256)
+-        return;
+-    switch (af_fmt_from_planar(ao->format)) {
+-    case AF_FORMAT_U8:
+-        MUL_GAIN_i((uint8_t *)data, num_samples, gi, 0, 128, 255);
+-        break;
+-    case AF_FORMAT_S16:
+-        MUL_GAIN_i((int16_t *)data, num_samples, gi, INT16_MIN, 0, INT16_MAX);
+-        break;
+-    case AF_FORMAT_S32:
+-        MUL_GAIN_i((int32_t *)data, num_samples, gi, INT32_MIN, 0, INT32_MAX);
+-        break;
+-    case AF_FORMAT_FLOAT:
+-        MUL_GAIN_f((float *)data, num_samples, gain);
+-        break;
+-    case AF_FORMAT_DOUBLE:
+-        MUL_GAIN_f((double *)data, num_samples, gain);
+-        break;
+-    default:;
+-        // all other sample formats are simply not supported
+-    }
++    return shape_clipped(ao->shape);
+ }
+ 
+ void ao_post_process_data(struct ao *ao, void **data, int num_samples)
+ {
+-    bool planar = af_fmt_is_planar(ao->format);
+-    int planes = planar ? ao->channels.num : 1;
+-    int plane_samples = num_samples * (planar ? 1: ao->channels.num);
+-    for (int n = 0; n < planes; n++)
+-        process_plane(ao, data[n], plane_samples);
++    shape_run(ao->shape, ao, data, num_samples);
+ }
+ 
+ static int get_conv_type(struct ao_convert_fmt *fmt)
+diff --git a/audio/out/ao.h b/audio/out/ao.h
+index ce044fd..d74ad91 100644
+--- a/audio/out/ao.h
++++ b/audio/out/ao.h
+@@ -94,7 +94,8 @@ const char *ao_get_name(struct ao *ao);
+ const char *ao_get_description(struct ao *ao);
+ bool ao_untimed(struct ao *ao);
+ int ao_control(struct ao *ao, enum aocontrol cmd, void *arg);
+-void ao_set_gain(struct ao *ao, float gain);
++void ao_set_gain(struct ao *ao, float gain, const char *shape);
++int ao_get_clipped(struct ao *ao);
+ double ao_get_delay(struct ao *ao);
+ void ao_reset(struct ao *ao);
+ void ao_start(struct ao *ao);
+diff --git a/audio/out/internal.h b/audio/out/internal.h
+index 85fa777..25e5ac4 100644
+--- a/audio/out/internal.h
++++ b/audio/out/internal.h
+@@ -64,8 +64,8 @@ struct ao {
+     // Internal events (use ao_request_reload(), ao_hotplug_event())
+     atomic_uint events_;
+ 
+-    // Float gain multiplicator
+-    _Atomic float gain;
++    // Volume, equalizer and dither
++    struct shape *shape;
+ 
+     int buffer;
+     double def_buffer;
+diff --git a/meson.build b/meson.build
+index b15f310..dfcdc1f 100644
+--- a/meson.build
++++ b/meson.build
+@@ -77,6 +77,7 @@ sources = files(
+     'audio/out/ao_null.c',
+     'audio/out/ao_pcm.c',
+     'audio/out/buffer.c',
++    'audio/out/shape.c',
+ 
+     ## Core
+     'common/av_common.c',
+diff --git a/options/options.c b/options/options.c
+index a432414..c862552 100644
+--- a/options/options.c
++++ b/options/options.c
+@@ -781,6 +781,7 @@ static const m_option_t mp_opts[] = {
+     {"volume-gain", OPT_FLOAT(softvol_gain), .flags = UPDATE_VOL,
+         M_RANGE(-150, 150)},
+     {"mute", OPT_BOOL(softvol_mute), .flags = UPDATE_VOL},
++    {"audio-shape", OPT_STRING(audio_shape), .flags = UPDATE_VOL},
+     {"replaygain", OPT_CHOICE(rgain_mode,
+         {"no", 0},
+         {"track", 1},
+diff --git a/options/options.h b/options/options.h
+index 1f8e7cb..2de59b9 100644
+--- a/options/options.h
++++ b/options/options.h
+@@ -216,6 +216,7 @@ typedef struct MPOpts {
+     bool rgain_clip;             // Enable/disable clipping prevention
+     float rgain_fallback;
+     bool softvol_mute;
++    char *audio_shape;
+     float softvol_max;
+     float softvol_gain;
+     float softvol_gain_min;
+diff --git a/player/audio.c b/player/audio.c
+index 553873b..6d2ee88 100644
+--- a/player/audio.c
++++ b/player/audio.c
+@@ -190,7 +190,7 @@ void audio_update_volume(struct MPContext *mpctx)
+         return;
+ 
+     float gain = audio_get_gain(mpctx);
+-    ao_set_gain(ao_c->ao, gain);
++    ao_set_gain(ao_c->ao, gain, mpctx->opts->audio_shape);
+ }
+ 
+ // Call this if opts->playback_speed or mpctx->speed_factor_* change.
+diff --git a/player/command.c b/player/command.c
+index 981fe47..520e34f 100644
+--- a/player/command.c
++++ b/player/command.c
+@@ -1815,6 +1815,15 @@ static int mp_property_volume_gain(void *ctx, struct m_property *prop,
+     return mp_property_generic_option(mpctx, prop, action, arg);
+ }
+ 
++static int mp_property_audio_clipped(void *ctx, struct m_property *prop,
++                                     int action, void *arg)
++{
++    MPContext *mpctx = ctx;
++    if (!mpctx->ao)
++        return M_PROPERTY_UNAVAILABLE;
++    return m_property_int_ro(action, arg, ao_get_clipped(mpctx->ao));
++}
++
+ static int mp_property_ao_volume(void *ctx, struct m_property *prop,
+                                  int action, void *arg)
+ {
+@@ -4774,6 +4783,7 @@ static const struct m_property mp_properties_base[] = {
+     {"volume", mp_property_volume},
+     {"volume-gain", mp_property_volume_gain},
+     {"ao-volume", mp_property_ao_volume},
++    {"audio-clipped", mp_property_audio_clipped},
+     {"ao-mute", mp_property_ao_mute},
+     {"audio-delay", mp_property_audio_delay},
+     M_PROPERTY_ALIAS("audio-codec-name", "current-tracks/audio/codec"),
+diff --git a/player/playloop.c b/player/playloop.c
+index 0f9d5a9..7a3cb0e 100644
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -234,7 +234,7 @@ void step_frame_mute(struct MPContext *mpctx, bool mute)
+         return;
+ 
+     float gain = mute ? 0 : audio_get_gain(mpctx);
+-    ao_set_gain(mpctx->ao_chain->ao, gain);
++    ao_set_gain(mpctx->ao_chain->ao, gain, mpctx->opts->audio_shape);
+ }
+ 
+ // Clear some playback-related fields on file loading or after seeks.

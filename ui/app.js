@@ -38,7 +38,7 @@ let album = null, tracks = [];
 let queue = [];
 let playlists = [];
 let status = { playing: false, index: null, position: 0, duration: 0, signal: null };
-let out = { devices: [], device: '', profile: { pure: false, volume: 100 } };
+let out = { devices: [], device: '', profile: { pure: false, volume: 100 }, equalizer: { available: true, eq: { on: false, name: '', source: '', bands: [] }, preamp: 0 } };
 let seeking = false;
 
 // ---- Messages and errors
@@ -1109,17 +1109,23 @@ $('visual-choose').onclick = () => { const r = $('visual-choose').getBoundingCli
 const verdicts = {
   'bit-perfect': ['Bit-perfect', 'Every sample reaches your device exactly as it is stored in the file.'],
   'untouched': ['Untouched', 'Nothing is changed on the way to your device. The file itself is a compressed format.'],
+  'equalizer': ['Equalizer on', 'The equalizer shapes the sound for this output. Everything else is left as it is. Switch it off for bit-perfect sound.', 'EQ'],
   'volume': ['Volume applied', 'The volume control is changing the samples. For bit-perfect sound use 100% and turn it down on your amplifier or DAC.'],
   'converted': ['Converted', 'This output does not accept the file’s own format, so it is being converted.'],
   'shared': ['Shared', 'Your system mixes this with other sounds and may change it on the way.'],
 };
 const drawSignal = () => {
   const g = status.signal, pure = out.profile.pure;
-  const [name, text] = g ? verdicts[g.verdict] : [pure ? 'Pure' : 'Shared', 'Play something to see what reaches your device.'];
+  let [name, text, short = name] = g ? verdicts[g.verdict] : [pure ? 'Pure' : 'Shared', 'Play something to see what reaches your device.'];
+  if (g?.equalizer && short !== 'EQ') { short = `${name} · EQ`; text += ' The equalizer is on.'; }
+  const loud = tooLoud();
+  if (loud) { short = 'Too loud'; text = loudText; }
   const clean = g && (g.verdict === 'bit-perfect' || g.verdict === 'untouched');
-  const label = clean ? `${name} · ${g.source_bits ? g.source_bits + '/' : ''}${+(g.source_rate / 1000).toFixed(1)}` : name;
+  const label = clean ? `${name} · ${g.source_bits ? g.source_bits + '/' : ''}${+(g.source_rate / 1000).toFixed(1)}` : short;
   if ($('signal-text').textContent !== label) $('signal-text').textContent = label;
   $('signal').classList.toggle('clean', !!clean);
+  $('signal').classList.toggle('loud', loud);
+  if (!$('equalizer').hidden) drawLevel();
   if ($('output').hidden) return;
   $('verdict').textContent = name;
   $('explain').textContent = text;
@@ -1144,6 +1150,7 @@ const drawOutput = o => {
     b.onclick = () => setOutput(d.id, null);
     return b;
   }));
+  drawEqualizer();
   drawSignal();
 };
 const setOutput = async (device, pure) => { try { drawOutput(await call('set_output', { device, pure })); } catch {} };
@@ -1159,12 +1166,251 @@ $('volume').oninput = () => setVolume(+$('volume').value, false);
 $('volume').onchange = () => setVolume(+$('volume').value, true);
 $('full-volume').onclick = () => setVolume(100, true);
 
+// ---- Equalizer: one for each output
+
+const loudText = 'A few peaks were too loud and were cut off. Turn the volume down a little.';
+let loudUntil = 0, clippedBefore = 0;
+const tooLoud = () => {
+  if (status.clipped > clippedBefore) loudUntil = Date.now() + 6000;
+  clippedBefore = status.clipped ?? 0;
+  return Date.now() < loudUntil && !!status.signal?.equalizer;
+};
+const wide = 600, high = 240, lowest = 20, highest = 20000;
+const xOf = f => wide * Math.log(f / lowest) / Math.log(highest / lowest);
+const fOf = x => lowest * (highest / lowest) ** (x / wide);
+const yOf = g => high / 2 - g / span * (high / 2 - 14);
+const gOf = y => (high / 2 - y) / (high / 2 - 14) * span;
+const signed = g => `${g > 0 ? '+' : g < 0 ? '−' : ''}${Math.abs(g).toFixed(1)} dB`;
+const shapes = { peak: 'Bell', low: 'Low shelf', high: 'High shelf' };
+let span = 12, point = 0, dragging = false;
+
+// Decibels of one band at a frequency; the same formulas as in the engine.
+const bandAt = (b, f, rate) => {
+  const a = 10 ** (b.gain / 40), w = 2 * Math.PI * Math.min(b.frequency, rate * .49) / rate, c = Math.cos(w), al = Math.sin(w) / (2 * b.q);
+  let up, down;
+  if (b.kind === 'peak') { up = [1 + al * a, -2 * c, 1 - al * a]; down = [1 + al / a, -2 * c, 1 - al / a]; }
+  else {
+    const t = b.kind === 'low' ? 1 : -1, k = 2 * Math.sqrt(a) * al, p = a + 1, m = t * (a - 1);
+    up = [a * (p - m * c + k), 2 * a * (m - p * c), a * (p - m * c - k)]; down = [p + m * c + k, -2 * (m + p * c), p + m * c - k];
+  }
+  const x = 2 * Math.PI * f / rate, power = ([p, q, r]) => (p + q * Math.cos(x) + r * Math.cos(2 * x)) ** 2 + (q * Math.sin(x) + r * Math.sin(2 * x)) ** 2;
+  return 10 * Math.log10(power(up) / power(down));
+};
+const line = bands => {
+  const rate = status.signal?.output_rate ?? 48000;
+  return Array.from({ length: 301 }, (_, i) => `${i ? 'L' : 'M'}${i * 2} ${yOf(bands.reduce((s, b) => s + bandAt(b, fOf(i * 2), rate), 0)).toFixed(1)}`).join('');
+};
+const svg = (tag, attributes, text = '') => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attributes) e.setAttribute(k, attributes[k]);
+  e.textContent = text;
+  return e;
+};
+const origin = eq => eq.source === 'you' ? 'changed by you' : eq.source === 'file' ? 'from a file' : eq.source && `measured by ${eq.source}`;
+
+const drawLevel = () => {
+  const { eq, preamp } = out.equalizer;
+  $('eq-level').textContent = tooLoud() ? loudText : eq.on && preamp ? `${Math.abs(preamp).toFixed(1)} dB quieter, to leave room for the boosts.` : '';
+};
+const drawEqualizer = () => {
+  const { available, eq } = out.equalizer, { bands } = eq;
+  $('eq-quick').checked = $('eq-on').checked = eq.on && !!bands.length;
+  $('eq-quick').disabled = $('eq-open').disabled = !available;
+  $('eq-short').textContent = !available ? 'Needs the sound engine that comes with Tonearm' : eq.name || (bands.length ? 'Your own curve' : 'Choose your headphones');
+  if ($('equalizer').hidden) return;
+  $('eq-device').textContent = `For ${out.devices.find(d => d.id === out.device)?.name ?? 'this output'}`;
+  $('eq-name').replaceChildren(...(bands.length ? [make('b', { textContent: eq.name || 'Your own curve' }), make('small', { textContent: eq.name ? origin(eq) : '' })] : []));
+  $('eq-hint').hidden = !!bands.length;
+  $('eq-clear').disabled = !bands.length;
+  $('eq-add').disabled = bands.length >= 32;
+  if (!dragging) span = [12, 18, 24].find(s => bands.every(b => Math.abs(b.gain) <= s)) ?? 24;
+  point = Math.max(0, Math.min(point, bands.length - 1));
+  const chosen = bands[point], grid = [], step = span / 2;
+  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) grid.push(svg('path', { class: 'grid', d: `M${xOf(f)} 0V${high}` }), svg('text', { x: xOf(f) + 5, y: high - 7 }, f < 1000 ? f : `${f / 1000}k`));
+  for (const g of [-step, 0, step]) grid.push(svg('path', { class: g ? 'grid' : 'grid zero', d: `M0 ${yOf(g)}H${wide}` }), svg('text', { x: 6, y: yOf(g) - 5 }, g ? signed(g).replace('.0', '') : '0'));
+  $('eq-drawing').replaceChildren(...grid,
+    ...(chosen ? [svg('path', { class: 'one', d: `${line([chosen])}V${yOf(0)}H0Z` })] : []),
+    svg('path', { class: 'curve', d: line(bands) }));
+  $('equalizer').classList.toggle('flat', !eq.on);
+  while ($('eq-points').children.length > bands.length) $('eq-points').lastChild.remove();
+  while ($('eq-points').children.length < bands.length) $('eq-points').append(newPoint($('eq-points').children.length));
+  bands.forEach((b, i) => {
+    const p = $('eq-points').children[i];
+    p.style.left = `${Math.min(100, Math.max(0, 100 * xOf(b.frequency) / wide))}%`;
+    p.style.top = `${100 * yOf(b.gain) / high}%`;
+    p.setAttribute('aria-pressed', i === point);
+    p.setAttribute('aria-label', `${shapes[b.kind]}, ${Math.round(b.frequency)} Hz, ${signed(b.gain)}`);
+  });
+  $('eq-band').hidden = !chosen;
+  if (chosen) {
+    const put = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+    $('eq-kind').value = chosen.kind;
+    put('eq-frequency', Math.round(chosen.frequency)); put('eq-gain', chosen.gain.toFixed(1)); put('eq-q', +chosen.q.toFixed(2));
+  }
+  drawLevel();
+};
+
+// Changes are heard while they are made. One is on its way at a time, and the last one always arrives.
+let waiting = null, sending = false;
+const sendEqualizer = async save => {
+  waiting = { eq: out.equalizer.eq, save: save || !!waiting?.save, device: out.device };
+  if (sending) return;
+  sending = true;
+  while (waiting) {
+    const { device, ...args } = waiting;
+    waiting = null;
+    if (device !== out.device) continue; // another output was chosen meanwhile
+    try { const { preamp } = await call('set_equalizer', args); if (device === out.device) out.equalizer.preamp = preamp; } catch {}
+  }
+  sending = false;
+  drawLevel();
+};
+const setEqualizer = (eq, save = true) => { out.equalizer.eq = eq; drawEqualizer(); return sendEqualizer(save); };
+const changeBand = (i, change, save = true) => {
+  const { eq } = out.equalizer;
+  return setEqualizer({ ...eq, source: eq.name ? 'you' : '', bands: eq.bands.map((b, n) => n === i ? { ...b, ...change } : b) }, save);
+};
+const within = (v, from, to) => Math.min(to, Math.max(from, v));
+const addPoint = (frequency, gain) => {
+  const { eq } = out.equalizer;
+  if (eq.bands.length >= 32) return;
+  point = eq.bands.length;
+  setEqualizer({ ...eq, on: true, source: eq.name ? 'you' : '', bands: [...eq.bands, { kind: 'peak', frequency: Math.round(frequency), gain: +gain.toFixed(1), q: 1 }] });
+  $('eq-points').children[point]?.focus({ preventScroll: true });
+};
+const removePoint = i => {
+  const { eq } = out.equalizer;
+  setEqualizer({ ...eq, source: eq.name ? 'you' : '', bands: eq.bands.filter((_, n) => n !== i) });
+  ($('eq-points').children[point] ?? $('eq-add')).focus({ preventScroll: true });
+};
+const newPoint = i => {
+  const p = make('button', { className: 'point' });
+  const choose = () => { if (point !== i) { point = i; drawEqualizer(); } };
+  p.onfocus = choose;
+  p.onpointerdown = e => {
+    if (e.button) return;
+    choose();
+    p.setPointerCapture(e.pointerId);
+    const area = $('eq-graph').getBoundingClientRect(), b = out.equalizer.eq.bands[i];
+    // The point stays where it was taken hold of.
+    const offX = e.clientX - area.left - xOf(b.frequency) / wide * area.width, offY = e.clientY - area.top - yOf(b.gain) / high * area.height;
+    let moved = false;
+    p.onpointermove = m => {
+      if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 3) return;
+      moved = dragging = true;
+      changeBand(i, {
+        frequency: Math.round(within(fOf((m.clientX - area.left - offX) / area.width * wide), lowest, highest)),
+        gain: +within(gOf((m.clientY - area.top - offY) / area.height * high), -span, span).toFixed(1),
+      }, false);
+    };
+    p.onpointerup = p.onpointercancel = () => {
+      p.onpointermove = p.onpointerup = p.onpointercancel = null;
+      dragging = false;
+      if (moved) { drawEqualizer(); sendEqualizer(true); }
+    };
+  };
+  p.onkeydown = e => {
+    const b = out.equalizer.eq.bands[i], fine = e.shiftKey;
+    const step = { ArrowUp: { gain: 1 }, ArrowDown: { gain: -1 }, ArrowRight: { frequency: 1 }, ArrowLeft: { frequency: -1 } }[e.key];
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removePoint(i); }
+    if (!step) return;
+    e.preventDefault(); e.stopPropagation();
+    changeBand(i, step.gain
+      ? { gain: +within(b.gain + step.gain * (fine ? .1 : .5), -24, 24).toFixed(1) }
+      : { frequency: Math.round(within(b.frequency * 2 ** (step.frequency / (fine ? 48 : 12)), lowest, highest)) });
+  };
+  p.addEventListener('wheel', e => { e.preventDefault(); choose(); changeBand(i, { q: +within(out.equalizer.eq.bands[i].q * 1.1 ** -Math.sign(e.deltaY), .1, 20).toFixed(2) }); }, { passive: false });
+  return p;
+};
+$('eq-graph').ondblclick = e => {
+  if (e.target.closest('.point')) return;
+  const area = $('eq-graph').getBoundingClientRect();
+  addPoint(within(fOf((e.clientX - area.left) / area.width * wide), lowest, highest), within(gOf((e.clientY - area.top) / area.height * high), -span, span));
+};
+$('eq-add').onclick = () => addPoint(1000, 3);
+$('eq-remove').onclick = () => removePoint(point);
+$('eq-kind').onchange = e => changeBand(point, { kind: e.target.value });
+for (const [id, key] of [['eq-frequency', 'frequency'], ['eq-gain', 'gain'], ['eq-q', 'q']]) {
+  const field = $(id);
+  field.oninput = () => { if (field.value !== '' && field.validity.valid | field.validity.stepMismatch) changeBand(point, { [key]: +field.value }); };
+  // What cannot be used goes back to what is heard.
+  field.onblur = () => drawEqualizer();
+  field.onkeydown = e => { if (e.key === 'Enter') field.blur(); };
+}
+const replaceEqualizer = (eq, text) => {
+  const before = out.equalizer.eq, device = out.device;
+  point = 0;
+  setEqualizer(eq);
+  if (before.bands.length || eq.source === 'file') say(text, before.bands.length ? () => { if (device === out.device) setEqualizer(before); } : null);
+};
+$('eq-clear').onclick = () => replaceEqualizer({ on: false, name: '', source: '', bands: [] }, 'The equalizer is empty again.');
+const switchEqualizer = on => {
+  if (on && !out.equalizer.eq.bands.length) { openEqualizer(); drawEqualizer(); $('eq-search').focus(); return; }
+  setEqualizer({ ...out.equalizer.eq, on });
+};
+$('eq-quick').onchange = $('eq-on').onchange = e => switchEqualizer(e.target.checked);
+const openEqualizer = () => {
+  closeSheets();
+  $('equalizer').hidden = false;
+  $('signal').setAttribute('aria-expanded', true);
+  drawEqualizer();
+};
+$('eq-open').onclick = () => { openEqualizer(); $(out.equalizer.eq.bands.length ? 'eq-on' : 'eq-search').focus({ preventScroll: true }); };
+
+// Headphones by name, measured by others and turned into bands by AutoEq.
+let wanted = 0;
+const showFound = list => {
+  $('eq-found').hidden = !list;
+  $('eq-search').setAttribute('aria-expanded', !!list);
+  if (!list) return;
+  $('eq-found').replaceChildren(...(list.length ? list.map(h => {
+    const b = make('button', { className: 'choice' }, make('b', { textContent: h.name }), make('small', { textContent: `Measured by ${h.source}` }));
+    b.onclick = async () => {
+      try {
+        const eq = await call('headphones', { id: h.id });
+        $('eq-search').value = '';
+        showFound(null);
+        replaceEqualizer(eq, `The equalizer is set for ${h.name}.`);
+        $('eq-on').focus({ preventScroll: true });
+      } catch {}
+    };
+    return b;
+  }) : [make('p', { className: 'soft', textContent: 'Not in the list. Try only the model number, or open a file.' })]));
+  $('eq-found').scrollTop = 0;
+};
+$('eq-search').oninput = async () => {
+  const query = $('eq-search').value.trim(), mine = ++wanted;
+  if (query.length < 2) return showFound(null);
+  try { const list = await call('find_headphones', { query }); if (mine === wanted) showFound(list); } catch {}
+};
+$('eq-find').onkeydown = e => {
+  const all = [...$('eq-found').querySelectorAll('button')], at = all.indexOf(document.activeElement);
+  if (e.key === 'Escape' && !$('eq-found').hidden) { e.stopPropagation(); $('eq-search').value = ''; wanted++; showFound(null); $('eq-search').focus(); }
+  if (e.key === 'Enter' && document.activeElement === $('eq-search')) all[0]?.click();
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!by || $('eq-found').hidden) return;
+  e.preventDefault(); e.stopPropagation();
+  (all[at + by] ?? (by < 0 ? $('eq-search') : all.at(-1)))?.focus();
+};
+$('eq-open-file').onclick = () => $('eq-file').click();
+$('eq-file').onchange = async () => {
+  const [file] = $('eq-file').files;
+  $('eq-file').value = '';
+  if (!file) return;
+  if (file.size > 1e6) return say('This file is too large for an equalizer.');
+  try {
+    const [eq, left] = await call('read_equalizer', { text: await file.text() });
+    const name = file.name.replace(/\.\w+$/, '').replace(/ ?ParametricEQ$/i, '');
+    replaceEqualizer({ ...eq, name, source: 'file' }, left ? `Opened “${name}”. ${left === 1 ? 'One filter is' : `${left} filters are`} of a kind Tonearm does not have and ${left === 1 ? 'was' : 'were'} left out.` : `Opened “${name}”.`);
+  } catch {}
+};
+
 // ---- Sheets: one open at a time
 
-const sheets = [['signal', 'output'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor'], ['visual-choose', 'visuals']];
+const sheets = [['signal', 'output'], ['menu-button', 'menu'], ['filter-button', 'filters'], ['add-album', 'adding'], ['add-album', 'picker'], ['edit-playlist', 'editor'], ['visual-choose', 'visuals'], ['signal', 'equalizer']];
 const closeSheets = () => sheets.forEach(([b, s]) => { $(s).hidden = true; $(b).setAttribute('aria-expanded', false); });
-for (const [button, sheet] of sheets) if (!['add-album', 'edit-playlist', 'visual-choose'].includes(button)) $(button).onclick = () => {
-  const open = $(sheet).hidden;
+for (const [button, sheet] of sheets) if (['output', 'menu', 'filters'].includes(sheet)) $(button).onclick = () => {
+  const open = $(sheet).hidden && $(button).getAttribute('aria-expanded') !== 'true';
   closeSheets();
   $(sheet).hidden = !open;
   $(button).setAttribute('aria-expanded', open);

@@ -19,7 +19,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor
-          key: libmpv-macos-${{ hashFiles('tools/libmpv.sh') }}
+          key: libmpv-macos-${{ hashFiles('tools/libmpv.sh', 'tools/mpv/*') }}
       - name: Build the sound engine
         if: steps.engine.outputs.cache-hit != 'true'
         run: |
@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor
-          key: libmpv-linux-${{ hashFiles('tools/libmpv.sh') }}
+          key: libmpv-linux-${{ hashFiles('tools/libmpv.sh', 'tools/mpv/*') }}
       - name: Build the sound engine
         if: steps.engine.outputs.cache-hit != 'true'
         run: sh tools/libmpv.sh /tmp/libmpv vendor/mpv/linux-x64

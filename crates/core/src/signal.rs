@@ -10,6 +10,8 @@ pub enum Verdict {
     BitPerfect,
     /// Same path, but the file itself was compressed with loss.
     Untouched,
+    /// Exclusive, but the equalizer is shaping the sound.
+    Equalizer,
     /// Exclusive, but the app's volume control is changing the samples.
     Volume,
     /// Exclusive, but the device needed another rate, depth or channel layout.
@@ -26,6 +28,8 @@ pub struct Signal {
     pub output_rate: u32,
     pub output_bits: Option<u32>,
     pub verdict: Verdict,
+    /// The equalizer is at work, whatever else happens on the way.
+    pub equalizer: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -41,6 +45,7 @@ pub struct Facts {
     pub output_format: String,
     pub exclusive: bool,
     pub volume: f64,
+    pub equalizer: bool,
 }
 
 pub fn is_lossless(codec: &str) -> bool {
@@ -79,6 +84,8 @@ pub fn judge(f: &Facts) -> Signal {
         Verdict::Shared
     } else if f.source_rate != f.output_rate || f.source_channels != f.output_channels || !deep_enough {
         Verdict::Converted
+    } else if f.equalizer {
+        Verdict::Equalizer
     } else if (f.volume - 100.0).abs() > f64::EPSILON {
         Verdict::Volume
     } else if lossless {
@@ -93,6 +100,7 @@ pub fn judge(f: &Facts) -> Signal {
         output_rate: f.output_rate,
         output_bits,
         verdict,
+        equalizer: f.equalizer,
     }
 }
 
@@ -112,6 +120,7 @@ mod tests {
             output_format: "s32".into(),
             exclusive: true,
             volume: 100.0,
+            equalizer: false,
         }
     }
 
@@ -125,6 +134,8 @@ mod tests {
             (Facts { output_format: "mystery".into(), ..good() }, Verdict::Converted),
             (Facts { source_channels: 1, ..good() }, Verdict::Converted),
             (Facts { volume: 99.0, ..good() }, Verdict::Volume),
+            (Facts { equalizer: true, ..good() }, Verdict::Equalizer),
+            (Facts { equalizer: true, exclusive: false, ..good() }, Verdict::Shared),
             (Facts { codec: "mp3".into(), decoded_format: "floatp".into(), ..good() }, Verdict::Untouched),
         ];
         for (facts, expected) in cases {

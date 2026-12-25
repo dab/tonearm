@@ -3,6 +3,7 @@
 pub mod ask;
 pub mod discover;
 pub mod engine;
+pub mod eq;
 pub mod mpv;
 pub mod plex;
 pub mod shuffle;

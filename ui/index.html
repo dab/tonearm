@@ -150,8 +150,31 @@
       <button data-pure="true">Pure</button><button data-pure="false">Shared</button>
     </div>
     <p id="mode-text" class="soft"></p>
+    <div id="eq-line">
+      <button id="eq-open"><b>Equalizer</b><small id="eq-short"></small></button>
+      <label class="switch"><input type="checkbox" role="switch" id="eq-quick" aria-label="Equalizer"></label>
+    </div>
     <h3>Play through</h3>
     <div id="devices"></div>
+  </div>
+
+  <div id="equalizer" class="sheet" role="dialog" aria-labelledby="eq-title" hidden>
+    <div id="eq-head"><div><h2 id="eq-title">Equalizer</h2><p id="eq-device" class="soft"></p></div><label class="switch"><input type="checkbox" role="switch" id="eq-on" aria-label="Equalizer"></label></div>
+    <div id="eq-find">
+      <input id="eq-search" type="text" role="combobox" aria-label="Find your headphones" aria-expanded="false" aria-controls="eq-found" placeholder="Find your headphones" autocomplete="off" spellcheck="false">
+      <button id="eq-open-file" class="second">Open a file…</button><input id="eq-file" type="file" accept=".txt,.cfg" hidden>
+      <div id="eq-found" hidden></div>
+    </div>
+    <p id="eq-name"></p>
+    <div id="eq-graph"><svg id="eq-drawing" viewBox="0 0 600 240" aria-hidden="true"></svg><div id="eq-points" role="group" aria-label="Points of the curve"></div><p id="eq-hint" class="soft">Find your headphones above, or double-click here to add a point.</p></div>
+    <div id="eq-band">
+      <label>Shape<select id="eq-kind"><option value="peak">Bell</option><option value="low">Low shelf</option><option value="high">High shelf</option></select></label>
+      <label>Frequency, Hz<input id="eq-frequency" type="number" min="10" max="22000" step="1"></label>
+      <label>Gain, dB<input id="eq-gain" type="number" min="-24" max="24" step="0.1"></label>
+      <label>Q, narrowness<input id="eq-q" type="number" min="0.1" max="20" step="0.05"></label>
+      <button id="eq-remove" class="quiet">Remove point</button>
+    </div>
+    <div id="eq-foot"><p id="eq-level" class="soft"></p><button id="eq-clear" class="quiet">Remove all</button><button id="eq-add" class="second">Add point</button></div>
   </div>
 
   <footer id="bar">

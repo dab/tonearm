@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::eq::Eq;
 use crate::mpv::{self, Mpv};
 use crate::signal::{judge, Facts, Signal};
 
@@ -56,6 +57,8 @@ pub struct Status {
     pub position: f64,
     pub duration: f64,
     pub signal: Option<Signal>,
+    /// How many samples the equalizer made too loud since the device was opened.
+    pub clipped: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +94,7 @@ struct State {
     halted: bool,
     device: String,
     profile: Profile,
+    equalized: bool,
     repeat: Repeat,
     headers: String,
     failures: u32,
@@ -100,6 +104,8 @@ pub struct Engine {
     mpv: Arc<Mpv>,
     state: Mutex<State>,
     listener: Listener,
+    /// False with a libmpv that was not built by Tonearm.
+    can_equalize: bool,
 }
 
 impl Engine {
@@ -137,10 +143,12 @@ impl Engine {
         for p in ["pause", "playlist-pos", "idle-active", "duration", "audio-params", "audio-out-params", "audio-device-list", "volume"] {
             mpv.observe(p)?;
         }
+        let can_equalize = mpv.set("audio-shape", "").is_ok();
         let engine = Arc::new(Engine {
             mpv: mpv.clone(),
             state: Mutex::new(State { device: SYSTEM_DEVICE.into(), ..State::default() }),
             listener,
+            can_equalize,
         });
         let weak = Arc::downgrade(&engine);
         std::thread::Builder::new()
@@ -372,8 +380,22 @@ impl Engine {
         self.mpv.set("volume", &volume.to_string())
     }
 
+    pub fn can_equalize(&self) -> bool {
+        self.can_equalize
+    }
+
+    /// Heard at once, without a click; the device stays open.
+    pub fn set_equalizer(&self, eq: &Eq) -> Result<(), String> {
+        self.equalize(&mut self.state(), eq)
+    }
+
+    fn equalize(&self, s: &mut State, eq: &Eq) -> Result<(), String> {
+        s.equalized = self.can_equalize && eq.active();
+        if self.can_equalize { self.mpv.set("audio-shape", &eq.shape()) } else { Ok(()) }
+    }
+
     /// Switch device or mode, carrying on from the same moment in the music.
-    pub fn set_output(&self, device: &str, profile: Profile) -> Result<(), String> {
+    pub fn set_output(&self, device: &str, profile: Profile, eq: &Eq) -> Result<(), String> {
         let mut s = self.state();
         let resume = s.index.filter(|_| !s.halted);
         let paused = self.mpv.flag("pause");
@@ -384,7 +406,11 @@ impl Engine {
         s.device = device.into();
         s.profile = profile;
         self.mpv.set("audio-exclusive", if profile.pure { "yes" } else { "no" })?;
+        // Always the widest format, so that volume and equalizer work on it too, and the device need not
+        // be opened again for them. Smaller samples fit in unchanged. System mixers work in float.
+        self.mpv.set("audio-format", if profile.pure { "s32" } else { "float" })?;
         self.mpv.set("volume", &profile.volume.clamp(0.0, 100.0).to_string())?;
+        self.equalize(&mut s, eq)?;
         self.mpv.set("audio-device", device)?;
         if let Some(i) = resume {
             let at = s.position;
@@ -455,6 +481,7 @@ impl Engine {
             position: s.position,
             duration: self.mpv.number("duration").unwrap_or(0.0),
             signal: if live { self.signal(s) } else { None },
+            clipped: if live && s.equalized { self.mpv.number("audio-clipped").unwrap_or(0.0) as u32 } else { 0 },
         }
     }
 
@@ -477,6 +504,7 @@ impl Engine {
             output_format: self.mpv.get("audio-out-params/format")?,
             exclusive,
             volume: self.mpv.number("volume")?,
+            equalizer: s.equalized,
         }))
     }
 

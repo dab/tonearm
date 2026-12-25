@@ -1,0 +1,13 @@
+diff --git a/libavformat/os_support.c b/libavformat/os_support.c
+index 17d77a0..6cfa4e8 100644
+--- a/libavformat/os_support.c
++++ b/libavformat/os_support.c
+@@ -260,7 +260,7 @@ int ff_poll(struct pollfd *fds, nfds_t numfds, int timeout)
+             FD_SET(fds[i].fd, &read_set);
+         if (fds[i].events & POLLOUT)
+             FD_SET(fds[i].fd, &write_set);
+-        if (fds[i].events & POLLERR)
++        if (fds[i].events & (POLLERR | POLLOUT)) // a refused connection
+             FD_SET(fds[i].fd, &exception_set);
+ 
+         if (fds[i].fd >= n)
