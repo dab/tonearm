@@ -4,7 +4,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::window::Color;
-use tauri::{AppHandle, Emitter, Manager, Theme, WebviewWindow, WindowEvent};
+use tauri::{Emitter, Theme, WebviewWindow, WindowEvent};
+#[cfg(windows)]
+use tauri::{AppHandle, Manager};
 
 /// True between the end of a broken window and the start of the next, so that the app stays.
 static REMAKING: AtomicBool = AtomicBool::new(false);

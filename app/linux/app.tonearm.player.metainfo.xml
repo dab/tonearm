@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.tonearm.player</id>
+  <launchable type="desktop-id">app.tonearm.player.desktop</launchable>
+  <name>Tonearm</name>
+  <summary>A minimal, bit-perfect music player for Plex</summary>
+  <developer id="app.tonearm"><name>Dima Belitsky</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <content_rating type="oars-1.1"/>
+  <description><p>Tonearm plays the music of your own Plex Media Server, sends it to your DAC unchanged, and shows whether it did. No Plex Pass needed.</p></description>
+</component>

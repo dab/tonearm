@@ -32,6 +32,8 @@ struct App {
     session_token: Mutex<Option<String>>,
     sign_in: AtomicU64,
     pin: Mutex<Option<Pin>>,
+    /// The folder of the settings.
+    own: PathBuf,
     /// Where libraries are kept on this computer.
     kept: PathBuf,
     shelf: Mutex<Option<Arc<Shelf>>>,
@@ -237,7 +239,7 @@ impl App {
     }
 
     fn token(&self) -> Option<String> {
-        lock(&self.session_token).clone().or_else(settings::token)
+        lock(&self.session_token).clone().or_else(|| settings::token(&self.own))
     }
 
     fn current(&self) -> Result<Server, Fail> {
@@ -307,7 +309,7 @@ async fn finish_sign_in(app: State<'_, App>) -> Reply<bool> {
             }
             // The previous account stays until a new one has taken its place.
             forget(&app);
-            if settings::set_token(&token).is_err() {
+            if settings::set_token(&app.own, &token).is_err() {
                 eprintln!("No password store: the sign-in lasts until the app closes");
                 *lock(&app.session_token) = Some(token);
             }
@@ -320,7 +322,7 @@ async fn finish_sign_in(app: State<'_, App>) -> Reply<bool> {
 /// Drops the account or local server in use, but keeps sound settings.
 fn forget(app: &App) {
     let _ = app.engine.pause();
-    settings::forget_token();
+    settings::forget_token(&app.own);
     app.opened.fetch_add(1, Ordering::SeqCst);
     *lock(&app.shelf) = None;
     *lock(&app.place) = None;
@@ -1085,9 +1087,13 @@ async fn art(app: &AppHandle, request: Request<Vec<u8>>) -> Option<Response<Vec<
 fn engine_dirs(app: &AppHandle) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     dirs.extend(app.path().resource_dir());
-    dirs.extend(std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into)));
+    let beside: Option<PathBuf> = std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into));
+    if cfg!(target_os = "macos") {
+        dirs.extend(beside.iter().map(|d| d.join("../Frameworks")));
+    }
+    dirs.extend(beside);
     if cfg!(debug_assertions) {
-        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vendor/mpv/windows-x64"));
+        dirs.push(tonearm_core::mpv::vendored());
     }
     dirs
 }
@@ -1146,6 +1152,7 @@ fn main() {
                 session_token: Mutex::new(None),
                 sign_in: AtomicU64::new(0),
                 pin: Mutex::new(None),
+                own: app.path().app_config_dir()?,
                 kept,
                 shelf: Mutex::new(None),
                 opened: AtomicU64::new(0),

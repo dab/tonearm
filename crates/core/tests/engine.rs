@@ -12,7 +12,7 @@ use tonearm_core::signal::Verdict;
 use tonearm_core::tap::{Tap, RATE};
 
 fn dirs() -> Vec<PathBuf> {
-    vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/mpv/windows-x64")]
+    vec![tonearm_core::mpv::vendored()]
 }
 
 fn folder(name: &str) -> PathBuf {

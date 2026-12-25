@@ -27,14 +27,20 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 Needs Rust, Node and the platform's C++ tools. libmpv is loaded at run time:
 
 - **Windows:** put `libmpv-2.dll` in `vendor/mpv/windows-x64`, from an `mpv-dev-lgpl` build of [mpv-winbuild](https://github.com/zhongfly/mpv-winbuild/releases)
-- **macOS:** `brew install mpv` (not tested yet)
-- **Linux:** install your distribution's `libmpv2` package (not tested yet)
+- **macOS:** `sh tools/libmpv.sh <work folder> vendor/mpv/macos-arm64`, with meson, ninja and nasm from Homebrew
+- **Linux:** `sh tools/libmpv.sh <work folder> vendor/mpv/linux-x64`; the packages it needs are listed in `.github/workflows/build.yml`
+
+The script builds libmpv for sound only, without GPL parts.
 
 ```
-npx @tauri-apps/cli@2 build --no-bundle
+npx @tauri-apps/cli@2 build --no-bundle                             # Windows
+node tools/licenses.mjs dist && npx @tauri-apps/cli@2 build         # macOS (.dmg) and Linux (.deb)
+sh tools/flatpak.sh target/release/bundle/deb/*.deb Tonearm.flatpak # any Linux, also a Steam Deck
 ```
 
-Before sharing a built app, put the licenses of everything in it next to it. With another build of libmpv, update `licenses/libmpv.txt` first.
+GitHub builds the macOS and Linux apps after every push. The macOS app is not signed by a registered developer, so the first start needs System Settings > Privacy & Security > Open Anyway.
+
+Before sharing a built Windows app, put the licenses of everything in it next to it. With another build of libmpv, update `licenses/libmpv.txt` first.
 
 ```
 node tools/licenses.mjs dist/Tonearm

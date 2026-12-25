@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb"],
+    "category": "Music",
+    "shortDescription": "A minimal, bit-perfect music player for Plex",
+    "resources": { "../vendor/mpv/linux-x64/libmpv.so.2": "libmpv.so.2", "../dist/licenses": "licenses" },
+    "linux": {
+      "deb": {
+        "depends": ["libasound2", "libpipewire-0.3-0", "libgnutls30"],
+        "files": { "/usr/share/metainfo/app.tonearm.player.metainfo.xml": "linux/app.tonearm.player.metainfo.xml" }
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use libloading::Library;
 
+const ERROR_OPTION_NOT_FOUND: c_int = -5;
 pub const ERROR_AO_INIT_FAILED: c_int = -14;
 
 #[repr(C)]
@@ -87,6 +88,18 @@ unsafe fn text(p: *const c_char) -> String {
     }
 }
 
+/// Where this project keeps the libmpv to develop with and to ship.
+pub fn vendored() -> PathBuf {
+    let kind = if cfg!(windows) {
+        "windows-x64"
+    } else if cfg!(target_os = "macos") {
+        "macos-arm64"
+    } else {
+        "linux-x64"
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/mpv").join(kind)
+}
+
 /// Where libmpv may be: next to the app first, then wherever the system keeps it.
 fn candidates(dirs: &[PathBuf]) -> Vec<PathBuf> {
     let names: &[&str] = if cfg!(windows) {
@@ -158,7 +171,8 @@ impl Mpv {
         let mpv = Mpv { ctx, f, waiting: AtomicBool::new(false), _lib: lib };
         for (k, v) in options {
             let code = (mpv.f.set_option)(ctx, c(k).as_ptr(), c(v).as_ptr());
-            if code < 0 {
+            // What a build of libmpv does not have is off already.
+            if code < 0 && !(code == ERROR_OPTION_NOT_FOUND && *v == "no") {
                 return Err(format!("Audio option {k}: {}", mpv.describe(code)));
             }
         }

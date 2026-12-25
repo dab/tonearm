@@ -1,0 +1,70 @@
+# Builds Tonearm for macOS (Apple silicon) and Linux. The results are at the bottom of each run's page.
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+      - id: engine
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: libmpv-macos-${{ hashFiles('tools/libmpv.sh') }}
+      - name: Build the sound engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          brew install meson nasm ninja pkgconf
+          sh tools/libmpv.sh "$RUNNER_TEMP/libmpv" vendor/mpv/macos-arm64
+      - run: cargo test --workspace
+      - run: node tools/licenses.mjs dist
+      - run: npx --yes @tauri-apps/cli@2 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tonearm for Mac
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    # The oldest system the app should run on; what is built here runs on newer ones as well.
+    container: { image: "debian:12", options: --privileged }
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git python3-venv build-essential pkg-config nasm ninja-build file xz-utils \
+            libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev patchelf libpipewire-0.3-dev libasound2-dev libgnutls28-dev zlib1g-dev flatpak
+          python3 -m venv /opt/meson && /opt/meson/bin/pip install meson jinja2 && ln -s /opt/meson/bin/meson /usr/local/bin/meson
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal && echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+      - id: engine
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: libmpv-linux-${{ hashFiles('tools/libmpv.sh') }}
+      - name: Build the sound engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: sh tools/libmpv.sh /tmp/libmpv vendor/mpv/linux-x64
+      - run: cargo test --workspace
+      - run: node tools/licenses.mjs dist
+      - run: npx --yes @tauri-apps/cli@2 build
+      - run: sh tools/flatpak.sh target/release/bundle/deb/*.deb dist/Tonearm.flatpak
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tonearm for Linux
+          path: |
+            target/release/bundle/deb/*.deb
+            dist/Tonearm.flatpak
+          if-no-files-found: error

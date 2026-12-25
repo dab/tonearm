@@ -1,5 +1,6 @@
 //! What the app remembers between runs. The Plex token is not in this file:
-//! it lives in the system's own password store.
+//! it lives in the system's own password store. Some Linux systems have none, such as a Steam Deck in
+//! Gaming Mode; there it is kept in a file of its own that only this user can read.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -93,14 +94,79 @@ fn entry() -> Result<keyring::Entry, keyring::Error> {
     keyring::Entry::new(service, "plex")
 }
 
-pub fn token() -> Option<String> {
-    entry().and_then(|e| e.get_password()).ok()
+pub fn token(dir: &Path) -> Option<String> {
+    entry().and_then(|e| e.get_password()).ok().or_else(|| kept::read(dir))
 }
 
-pub fn set_token(token: &str) -> Result<(), String> {
-    entry().and_then(|e| e.set_password(token)).map_err(|e| e.to_string())
+pub fn set_token(dir: &Path, token: &str) -> Result<(), String> {
+    match entry().and_then(|e| e.set_password(token)) {
+        Ok(()) => {
+            kept::remove(dir);
+            Ok(())
+        }
+        Err(e) => kept::write(dir, token).map_err(|_| e.to_string()),
+    }
 }
 
-pub fn forget_token() {
+pub fn forget_token(dir: &Path) {
     let _ = entry().and_then(|e| e.delete_credential());
+    kept::remove(dir);
+}
+
+#[cfg(target_os = "linux")]
+mod kept {
+    use std::fs;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::path::{Path, PathBuf};
+
+    fn file(dir: &Path) -> PathBuf {
+        dir.join(if cfg!(debug_assertions) { "sign-in.dev" } else { "sign-in" })
+    }
+
+    pub fn read(dir: &Path) -> Option<String> {
+        fs::read_to_string(file(dir)).ok().filter(|t| !t.is_empty())
+    }
+
+    pub fn write(dir: &Path, token: &str) -> std::io::Result<()> {
+        fs::create_dir_all(dir)?;
+        // A new file, so that it never has the rights of an older one.
+        remove(dir);
+        fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(file(dir))?.write_all(token.as_bytes())
+    }
+
+    pub fn remove(dir: &Path) {
+        let _ = fs::remove_file(file(dir));
+    }
+}
+
+/// Windows and macOS always have a password store.
+#[cfg(not(target_os = "linux"))]
+mod kept {
+    use std::path::Path;
+
+    pub fn read(_: &Path) -> Option<String> {
+        None
+    }
+    pub fn write(_: &Path, _: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn remove(_: &Path) {}
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_kept_sign_in_is_only_for_this_user() {
+        let dir = std::env::temp_dir().join(format!("tonearm-{}", uuid::Uuid::new_v4()));
+        super::kept::write(&dir, "one").unwrap();
+        super::kept::write(&dir, "two").unwrap();
+        assert_eq!(super::kept::read(&dir).as_deref(), Some("two"));
+        assert_eq!(std::fs::metadata(dir.join("sign-in.dev")).unwrap().permissions().mode() & 0o777, 0o600);
+        super::kept::remove(&dir);
+        assert_eq!(super::kept::read(&dir), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -55,6 +55,7 @@ fs.mkdirSync(to, { recursive: true });
 fs.writeFileSync(path.join(to, 'rust-libraries.txt'), out);
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(to, 'Tonearm.txt'));
 fs.copyFileSync(path.join(root, 'ui/fonts/LICENSE'), path.join(to, 'Instrument-Sans-font.txt'));
-if (target.includes('windows')) for (const f of fs.readdirSync(path.join(root, 'licenses'))) fs.copyFileSync(path.join(root, 'licenses', f), path.join(to, f));
+const engine = path.join(root, target.includes('windows') ? 'licenses' : target.includes('apple') ? 'vendor/mpv/macos-arm64/licenses' : 'vendor/mpv/linux-x64/licenses');
+for (const f of fs.readdirSync(engine)) fs.copyFileSync(path.join(engine, f), path.join(to, f));
 console.log(`${list.length} libraries, ${texts.size} license texts, ${missing.length} without a text of their own`);
 for (const m of missing) console.log(`  ${m.name}: ${m.license}`);

@@ -10,12 +10,20 @@
         "minHeight": 520,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": {
-          "x": 20,
-          "y": 28
-        },
+        "trafficLightPosition": { "x": 20, "y": 28 },
         "backgroundColor": "#1c1414"
       }
     ]
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "category": "Music",
+    "resources": { "../dist/licenses": "licenses" },
+    "macOS": {
+      "frameworks": ["../vendor/mpv/macos-arm64/libmpv.2.dylib"],
+      "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
   }
 }

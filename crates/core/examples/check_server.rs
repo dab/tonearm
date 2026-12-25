@@ -1,7 +1,6 @@
 //! Checks a real server on this network. It only reads, makes no sound and
 //! stops within a minute: cargo run -p tonearm-core --example check_server
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::time::{Duration, Instant};
 use tonearm_core::engine::{Engine, Item};
 use tonearm_core::{discover, plex::Plex};
@@ -37,7 +36,7 @@ async fn main() {
                 }
             }
             println!("{} formats seen after {:?}", kinds.len(), begin.elapsed());
-            let dirs = [Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/mpv/windows-x64")];
+            let dirs = [tonearm_core::mpv::vendored()];
             let engine = Engine::new(&dirs, &[("ao", "null")], Box::new(|_| {})).unwrap();
             for ((codec, bits, rate), t) in kinds {
                 if begin.elapsed() > Duration::from_secs(50) {
