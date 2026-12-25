@@ -1,4 +1,6 @@
-# Tonearm
+<img src="app/icons/128x128.png" width="96" alt="">
+
+# <img src="app/icons/wordmark.svg" height="44" alt="Tonearm">
 
 A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Plex Pass needed.
 

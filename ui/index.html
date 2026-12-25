@@ -9,12 +9,13 @@
 <body>
 
 <main id="welcome" class="welcome" hidden>
-  <svg viewBox="0 0 480 480" aria-hidden="true">
-    <circle cx="230" cy="250" r="220" class="disc"/>
-    <circle cx="230" cy="250" r="186" class="groove"/><circle cx="230" cy="250" r="152" class="groove"/><circle cx="230" cy="250" r="118" class="groove"/>
-    <circle cx="230" cy="250" r="74" class="label"/><circle cx="230" cy="250" r="8" class="disc"/>
-    <path d="M430 60V270L330 372" class="arm"/><circle cx="430" cy="60" r="30" class="pivot"/>
+  <svg class="deck" viewBox="0 0 1024 1024" aria-hidden="true">
+    <defs><g id="arm"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="34"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g></g></defs>
+    <g transform="translate(330 560)"><circle r="470" class="rim"/><circle r="454" class="edge"/><circle r="430" class="mat"/><path d="M408 0a408 408 0 1 1-816 0a408 408 0 1 1 816 0M396 0a396 396 0 1 1-792 0a396 396 0 1 1 792 0M384 0a384 384 0 1 1-768 0a384 384 0 1 1 768 0M372 0a372 372 0 1 1-744 0a372 372 0 1 1 744 0M360 0a360 360 0 1 1-720 0a360 360 0 1 1 720 0M336 0a336 336 0 1 1-672 0a336 336 0 1 1 672 0M324 0a324 324 0 1 1-648 0a324 324 0 1 1 648 0M312 0a312 312 0 1 1-624 0a312 312 0 1 1 624 0M300 0a300 300 0 1 1-600 0a300 300 0 1 1 600 0M288 0a288 288 0 1 1-576 0a288 288 0 1 1 576 0M276 0a276 276 0 1 1-552 0a276 276 0 1 1 552 0M252 0a252 252 0 1 1-504 0a252 252 0 1 1 504 0M240 0a240 240 0 1 1-480 0a240 240 0 1 1 480 0M228 0a228 228 0 1 1-456 0a228 228 0 1 1 456 0M216 0a216 216 0 1 1-432 0a216 216 0 1 1 432 0" class="grooves"/><path d="M75.2 -161.3L181.7 -389.7A430 430 0 0 1 334.2 -270.6L138.3 -112A178 178 0 0 0 75.2 -161.3ZM-75.2 161.3L-181.7 389.7A430 430 0 0 1 -334.2 270.6L-138.3 112A178 178 0 0 0 -75.2 161.3Z" class="light"/><g class="turns"><circle r="146" class="label"/><path d="M-96-34H96M-96-58H20M-62 66H62" class="print"/></g><circle r="13" class="mat"/></g>
+    <g transform="translate(838 240) scale(1.08)" class="shade"><use href="#arm" class="swings"/></g>
+    <g transform="translate(812 206) scale(1.08)"><g class="swings"><use href="#arm" class="metal"/><g class="fine"><path d="M-20-150v66m10-66v66m10-66v66m10-66v66m10-66v66"/><path transform="translate(-74 497) rotate(41)" d="M-15-12v36m10-36v36m10-36v36m10-36v36"/></g><circle cx="-138" cy="571" r="13" class="mat"/></g></g>
   </svg>
+  <svg class="sign" viewBox="-58 -94 1126 248" role="img" aria-label="Tonearm"><path d="M0-40H132M66-40V109.5M144 50C144 14 161.4 0 206 0S268 14 268 50S250.6 100 206 100S144 86 144 50ZM308-9.5V109.5M308 46C308 14 328.8 0 360 0S412 14 412 46V109.5M452 48H572C571 14 550 0 512 0C468 0 450 14 450 50S468 100 512 100C544 100 562 92 569 73M613 28C617 8 634 0 662 0C698 0 714 11 714 37V109.5M714 46H650C620 46 606 55 606 73S620 100 648 100C686 100 714 88 714 62M756-9.5V109.5M756 46C756 14 772 0 806 0H816M842-9.5V109.5M842 46C842 14 858.8 0 884 0S926 14 926 46V109.5M926 46C926 14 942.8 0 968 0S1010 14 1010 46V109.5"/></svg>
   <div>
     <h1>Your music, exactly as recorded</h1>
     <p id="welcome-text" role="status"></p>

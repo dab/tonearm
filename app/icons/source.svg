@@ -1,7 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<rect width="1024" height="1024" rx="220" fill="#d9482b"/>
-<circle cx="470" cy="560" r="330" fill="#1b1512"/>
-<circle cx="470" cy="560" r="236" fill="none" stroke="#3a2f29" stroke-width="10"/>
-<circle cx="470" cy="560" r="118" fill="#f3e3cf"/><circle cx="470" cy="560" r="22" fill="#1b1512"/>
-<path d="M826 190V500L640 690" fill="none" stroke="#f3e3cf" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="826" cy="190" r="66" fill="#f3e3cf"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<!-- The deck from above, after the Swiss turntables of the 1960s and the posters for them. -->
+<clipPath id="c"><rect width="1024" height="1024" rx="200"/></clipPath>
+<g clip-path="url(#c)">
+<rect width="1024" height="1024" fill="#d73817"/>
+<g transform="translate(330 560)"><circle r="470" fill="#fff"/><circle r="454" fill="#3d3233"/><circle r="430" fill="#1c1414"/><path d="M408 0a408 408 0 1 1-816 0a408 408 0 1 1 816 0M396 0a396 396 0 1 1-792 0a396 396 0 1 1 792 0M384 0a384 384 0 1 1-768 0a384 384 0 1 1 768 0M372 0a372 372 0 1 1-744 0a372 372 0 1 1 744 0M360 0a360 360 0 1 1-720 0a360 360 0 1 1 720 0M336 0a336 336 0 1 1-672 0a336 336 0 1 1 672 0M324 0a324 324 0 1 1-648 0a324 324 0 1 1 648 0M312 0a312 312 0 1 1-624 0a312 312 0 1 1 624 0M300 0a300 300 0 1 1-600 0a300 300 0 1 1 600 0M288 0a288 288 0 1 1-576 0a288 288 0 1 1 576 0M276 0a276 276 0 1 1-552 0a276 276 0 1 1 552 0M252 0a252 252 0 1 1-504 0a252 252 0 1 1 504 0M240 0a240 240 0 1 1-480 0a240 240 0 1 1 480 0M228 0a228 228 0 1 1-456 0a228 228 0 1 1 456 0M216 0a216 216 0 1 1-432 0a216 216 0 1 1 432 0" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="3"/><path d="M75.2 -161.3L181.7 -389.7A430 430 0 0 1 334.2 -270.6L138.3 -112A178 178 0 0 0 75.2 -161.3ZM-75.2 161.3L-181.7 389.7A430 430 0 0 1 -334.2 270.6L-138.3 112A178 178 0 0 0 -75.2 161.3Z" fill="#fff" fill-opacity=".09"/><circle r="146" fill="#d73817"/><circle r="17" fill="#1c1414"/></g>
+<g transform="translate(838 240) rotate(20) scale(1.08)" fill="#000" color="#000" opacity=".28"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="34"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g></g>
+<g transform="translate(812 206) rotate(20) scale(1.08)" fill="#fff" color="#fff"><path d="M0 0V372q0 40-26 70l-48 55" fill="none" stroke="currentColor" stroke-width="34"/><rect x="-32" y="-150" width="64" height="72" rx="7"/><rect x="-66" y="-84" width="132" height="124" rx="10"/><g transform="translate(-74 497) rotate(41)"><rect x="-26" y="-14" width="52" height="44" rx="5"/><rect x="-52" y="26" width="104" height="196" rx="9"/><path d="M52 167h62v22H52z"/></g><g fill="none" stroke="#1c1414" stroke-width="5" opacity=".6"><path d="M-20-150v66m10-66v66m10-66v66m10-66v66m10-66v66"/><path transform="translate(-74 497) rotate(41)" d="M-15-12v36m10-36v36m10-36v36m10-36v36"/></g><g fill="#1c1414"><circle cx="-138" cy="571" r="13"/></g></g>
+</g>
+</svg>

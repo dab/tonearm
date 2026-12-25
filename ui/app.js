@@ -65,6 +65,7 @@ const welcome = (text, { retry = false, signedIn = false } = {}) => {
   showPlaying(false, null, false);
   $('app').hidden = true;
   $('welcome').hidden = false;
+  $('welcome').classList.remove('busy');
   $('welcome-text').textContent = text ?? intro;
   $('choices').hidden = false;
   $('waiting').hidden = true;
@@ -90,6 +91,7 @@ const look = async () => {
 };
 const busy = text => {
   search++;
+  $('welcome').classList.add('busy'); // the record turns
   $('welcome-text').textContent = text;
   $('nearby').replaceChildren();
   $('choices').hidden = $('waiting').hidden = $('address-form').hidden = true;
@@ -908,12 +910,22 @@ const follow = smooth => {
 const morph = async change => {
   if (still.matches || !document.startViewTransition || document.hidden) return change();
   const t = document.startViewTransition(change);
+  // During the change a picture of the page lies on top and would swallow a click: hand it on.
+  const through = async e => {
+    if (e.target !== document.documentElement) return;
+    t.skipTransition();
+    await t.finished.catch(() => {});
+    document.elementFromPoint(e.clientX, e.clientY)?.closest('button')?.click();
+  };
+  document.addEventListener('click', through);
+  t.finished.catch(() => {}).then(() => document.removeEventListener('click', through));
   t.ready.catch(() => {}); // the window changed its size meanwhile, or the next one began
   await t.finished.catch(() => {});
 };
 let opened = false; // known at once, while the view itself changes a moment later
 const showPlaying = (open, then, move = true) => {
   const change = () => {
+    open = opened; // of several quick changes the last one counts, in whatever order they are drawn
     $('playing').hidden = !open;
     $('app').classList.toggle('playing', open);
     $('view').inert = document.querySelector('header').inert = open;
