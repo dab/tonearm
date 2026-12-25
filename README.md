@@ -2,76 +2,136 @@
 
 # <img src="app/icons/wordmark.svg" height="44" alt="Tonearm">
 
-A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Plex Pass needed.
+**A quiet, good-looking music player for your own Plex library.** It sends your music to your DAC exactly as it is stored, and shows you whether it really did. For Windows, macOS and Linux. Free, open source, and no Plex Pass needed.
 
-- `crates/core` – Plex access, queue and audio engine (libmpv), with no user interface code
-- `crates/link` – the small program through which AI apps reach a running Tonearm (MCP)
-- `app` – the desktop shell (Tauri 2)
-- `ui` – the interface: plain HTML, CSS and JavaScript, no build step
+![A tour: an album starts to play, the cover grows, and a click on it turns it into a visualizer](docs/tour.webp)
 
-## How it keeps things
+## Why Tonearm
 
-- The library is read once in the background, kept in the app's cache folder and read again when the server says it changed. Signing out deletes it.
-- The queue and the place in it are saved there too, and come back paused.
-- Play keeps the order; Shuffle mixes, and switching it off puts the queue back in order. Repeat works on the queue or one song and is remembered.
-- The current song in the player bar opens Now Playing: the cover with the queue beside it. Esc or the same spot goes back.
-- A click on the cover shows a visualizer, a right click chooses one (keys: `v`, `,` and `.`). They are drawn with WebGL2; each is one file in `ui/visuals`, and `index.js` there tells how to add another. The picture follows the music: quiet parts stay small and dim beside the loudest part of the same song, and lively music moves faster, sharper and in stronger colours than calm music. Their sound comes from a second, silent decoder (`crates/core/src/tap.rs`), so the output stays bit-perfect.
-- `F11` gives the player the whole screen, `f` only the visualizer or the cover; there the controls hide until the pointer moves. `Esc` goes one step back.
-- The interface follows the light or dark theme of the system. Colours are set in OKLCH in `ui/style.css`; text keeps a contrast of at least 4.5:1 and controls 3:1, also over black or white covers. The menu offers six accents, 60 degrees of hue apart and equal in contrast; the greys lean with them. To add one, add a line to the list at the top of that file and a button in `ui/index.html`.
-- The equalizer has up to 32 bands (bell, low and high shelf) and belongs to the output, so headphones and loudspeakers keep their own. It works inside Tonearm's build of libmpv (`tools/mpv/shape.c`), after the songs are joined: in 64-bit, with dither, and blended in whenever something changes. Switched off, with the volume at 100%, it does not touch a sample. Everything is turned down just enough for the highest boost. Presets for about 6,000 headphones come from [AutoEq](https://github.com/jaakkopasanen/AutoEq), made by `tools/headphones.mjs`; files of AutoEq, Equalizer APO and Room EQ Wizard can be opened too.
-- Albums that exist in several qualities show as one; the best complete version leads.
-- The only things ever changed on the server are playlists, and only when asked to.
-- AI apps on this computer can search the library, see what plays and fill the queue, once that is switched on in the menu. They come through a pipe of the same user, never over the network, and can use only songs that are in the library. What they change is announced and can be undone. They cannot reach the volume, the output, playlists or files, and get no address, sign-in or path.
+- **Bit-perfect, and it proves it.** A label next to the volume tells you what reaches your device right now. It says *Bit-perfect* only when every sample arrives unchanged.
+- **Simple.** Albums, artists, playlists, one queue. No recommendations, no adverts, no accounts besides your Plex one.
+- **Fast.** Your library is kept on your computer, so it opens and searches at once.
+- **Small.** No browser packed inside. The app is written in Rust and uses the web view your system already has.
 
-## Build
+## What it does
 
-Needs Rust, Node and the platform's C++ tools. libmpv is loaded at run time:
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/library-light.webp">
+  <img src="docs/library-dark.webp" alt="The library: a wall of album covers, with the player below">
+</picture>
 
-- **Windows:** `sh tools/libmpv.sh <work folder> vendor/mpv/windows-x64 windows`, on Linux or in WSL: Debian 13 with `gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm git pkgconf python3-jinja2 make gcc`
-- **macOS:** `sh tools/libmpv.sh <work folder> vendor/mpv/macos-arm64`, with meson, ninja and nasm from Homebrew
-- **Linux:** `sh tools/libmpv.sh <work folder> vendor/mpv/linux-x64`; the packages it needs are listed in `.github/workflows/build.yml`
+- **Library.** Search as you type; sort by artist, title or year; filter by genre, decade and sound quality. If you own an album in several qualities, you see it once and the best version plays.
+- **Queue.** Play next, add to the end, drag to reorder, undo. It is still there after a restart, paused where you left it.
+- **Playlists.** Make, rename, reorder and delete them. They are stored on your Plex server, so your other Plex apps have them too.
+- **Gapless.** Live albums and long mixes play without a break between songs of the same format.
+- **Light and dark.** It follows your system, with six accent colours to choose from.
 
-The script builds libmpv for sound only, without GPL parts, and adds Tonearm's own volume, equalizer and dither from `tools/mpv`. Another libmpv works as well, without the equalizer.
+### Know what you hear
 
-```
-npx @tauri-apps/cli@2 build --no-bundle                             # Windows
-node tools/licenses.mjs dist && npx @tauri-apps/cli@2 build         # macOS (.dmg) and Linux (.deb)
-sh tools/flatpak.sh target/release/bundle/deb/*.deb Tonearm.flatpak # any Linux, also a Steam Deck
-```
+<img src="docs/sound.webp" alt="The sound panel: bit-perfect, 24-bit 96 kHz, exclusive">
 
-GitHub builds the macOS and Linux apps after every push. The macOS app is not signed by a registered developer, so the first start needs System Settings > Privacy & Security > Open Anyway.
+Click the label next to the volume to choose an output and how to use it. Each output remembers its own settings.
 
-Before sharing a built Windows app, put the licenses of everything in it next to it.
+- **Pure** gives Tonearm the output for itself. Your DAC switches to the format of each song and nothing is mixed in. Other apps are silent on that output meanwhile.
+- **Shared** lets other apps play too. Your system mixes the sound and may change it.
 
-```
-node tools/licenses.mjs dist/Tonearm
-```
+| The label says | What it means |
+| --- | --- |
+| **Bit-perfect** | Every sample reaches your device exactly as it is in the file |
+| **Untouched** | Nothing is changed on the way, but the file itself is compressed, like MP3 |
+| **EQ** | The equalizer is shaping the sound |
+| **Volume applied** | The volume is below 100%. For bit-perfect sound, turn it down on your amplifier or DAC instead |
+| **Converted** | Your device does not accept the format of the file, so it is converted |
+| **Shared** | Your system mixes the music with other sounds |
 
-The extension for the Claude desktop app is made from the link program. Install it there under Settings > Extensions. Other MCP apps can start `tonearm-link` themselves.
+### An equalizer for your headphones
 
-```
-cargo build --release -p tonearm-link
-node tools/extension.mjs target/release dist/Tonearm
-```
+<img src="docs/equalizer.webp" alt="The equalizer with a preset for a pair of headphones">
 
-## Test
+Type the name of your headphones and pick them: there are about 6,000 presets from [AutoEq](https://github.com/jaakkopasanen/AutoEq). Then drag the points until you like it, or draw your own curve. Files from AutoEq, Equalizer APO and Room EQ Wizard open as well. Headphones and loudspeakers each keep their own curve. Switched off, it does not touch a single sample.
 
-```
-cargo test -p tonearm-core
-cargo test -p tonearm-core -- --ignored --nocapture hardware   # plays silence on every output
-node tools/test-server.mjs                                     # a stand-in Plex server
-```
+### Something to look at
 
+<img src="docs/horizon.webp" alt="Horizon: a record as wide as a galaxy, with a needle writing the music into its groove">
 
-Two read-only checks run against a real server on this network and make no sound:
+Click the cover to turn it into a visualizer, and right-click to choose one: Magnet, Flow, Lathe, or Horizon, above. They follow the music, and take their colours from the cover. The sound stays bit-perfect.
 
-```
-cargo run --release -p tonearm-core --example check_server
-cargo run --release -p tonearm-core --example check_library -- library.json
-```
+<img src="docs/playing.webp" width="49%" alt="Now Playing: the cover, with the queue beside it"> <img src="docs/magnet.webp" width="49%" alt="The same view with the visualizer Magnet in the place of the cover">
 
-Development builds use the stand-in server when `TONEARM_TEST_SERVER=http://127.0.0.1:32499` is set.
+### Ask an AI for music, if you want to
 
-## License
+Tell Claude "a calm hour of jazz, then something livelier", and it fills your queue from the albums you own. This is **off** until you switch it on in the menu.
 
-[MIT](LICENSE). The font, Instrument Sans, is under the [SIL Open Font License](ui/fonts/LICENSE). The headphone presets are from [AutoEq](licenses/AutoEq.txt), under MIT. Music plays through libmpv, a separate file under the LGPL; so is Tonearm's change to it in `tools/mpv`.
+- It can search your library, see what is playing, and add to the queue. Every change can be undone.
+- It sees the names of songs, albums and artists. It never sees your server's address, your sign-in or where files are.
+- It cannot change the volume, the output or your playlists.
+
+## Get it
+
+Tonearm is young, and **there is no ready-made download page yet**.
+
+| System | How to get it | State |
+| --- | --- | --- |
+| **Windows** 11 (10 should work too) | [Build it yourself](CLAUDE.md#build) | Made and used on it |
+| **Linux**, Steam Deck | Newest [build on GitHub](../../actions/workflows/build.yml), under *Artifacts* (sign in to GitHub first), or build it | Its sound tests pass, but it has hardly been used yet |
+| **macOS** 13 or later, Apple silicon | Same page as Linux | **Not tried on a real Mac yet** |
+
+- **Linux.** Open `Tonearm.flatpak` with your software centre, or run `flatpak install Tonearm.flatpak`. On a Steam Deck, do this in Desktop Mode. For Debian and Ubuntu there is also a `.deb`.
+- **macOS.** The app is not signed by a registered developer, so the Mac stops it the first time. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+
+## Start
+
+1. You need a [Plex Media Server](https://www.plex.tv/media-server-downloads/) with a music library.
+2. Open Tonearm. It looks for servers on your network.
+3. Press **Sign in with Plex** and confirm in your browser. Or press **Enter an address**, if your server [lets your network in without a sign-in](https://support.plex.tv/articles/200890058-authentication-for-local-network-access/).
+4. Click an album, then **Play album**.
+5. For the best sound, click the label next to the volume, choose your DAC, and choose **Pure**.
+
+### Connect Claude
+
+1. In Tonearm, open the menu and switch on **Let AI apps use Tonearm**.
+2. [Build the extension](CLAUDE.md#build), `Tonearm for Claude.mcpb`.
+3. In the [Claude desktop app](https://claude.com/download), go to **Settings > Extensions** and install that file.
+
+Other AI apps that speak MCP can start the program `tonearm-link` themselves.
+
+### Keys
+
+| Key | What it does |
+| --- | --- |
+| `Space` | Play or pause |
+| `←` `→` | Ten seconds back or forward |
+| `/` | Search |
+| `F11`, on a Mac `Ctrl` `⌘` `F` | Full screen |
+| `F` | Only the cover or visualizer, on the whole screen |
+| `V` | Cover or visualizer, while Now Playing is open |
+| `,` `.` | Previous or next visualizer |
+| `Esc` | One step back |
+
+## Questions
+
+**No server was found.** Check that you signed in with the account that owns the server, or that it was shared with. The menu has **Switch account or server**. On the same network, **Enter an address** also works.
+
+**Pure does not work with my output, or I hear nothing.** Another app may be using the output; close it and try again. Some outputs do not allow this at all, and then **Shared** is the one to use.
+
+**The label says *Volume applied*.** Click it, then choose **Set volume to 100%**. Careful: turn down your amplifier first.
+
+**What does it change on my server?** Only playlists, and only when you do it. It never touches your files.
+
+**What does it send, and where?** It talks to your server, and to plex.tv to sign you in and find your servers. There is no tracking. On Windows, macOS and most Linux systems your sign-in is kept in the system's own password store; signing out deletes the copy of your library.
+
+**What can it not do?** Media keys, play counts in Plex, lyrics, evening out loudness between songs, and downloads for offline listening are not there. A phone app is a wish, not a plan.
+
+## Help out
+
+Found a problem? [Open an issue](../../issues) and tell what you did, what you expected, your system, and what the label next to the volume said. To change something in Tonearm yourself, start with [CLAUDE.md](CLAUDE.md): it is the guide for people as well as for Claude.
+
+## License and thanks
+
+Tonearm is free under the [MIT license](LICENSE). It is an independent project, not made or endorsed by Plex.
+
+- Music plays through [mpv](https://mpv.io)'s library, a separate file under the LGPL. Tonearm's changes to it are in [`tools/mpv`](tools/mpv), under the same license.
+- Headphone presets come from [AutoEq](https://github.com/jaakkopasanen/AutoEq), under [MIT](licenses/AutoEq.txt), and the people whose measurements it is built on.
+- The font is Instrument Sans, under the [SIL Open Font License](ui/fonts/LICENSE).
+
+The music, names and covers in the pictures are made up.
