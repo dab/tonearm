@@ -450,6 +450,7 @@ mod tests {
             bits: Some(bits),
             rate: Some(44100),
             picked: false,
+            home: None,
         };
         Record {
             album: Album { id: id.into(), title: title.into(), artist: "Ólafur Bech".into(), ..Default::default() },

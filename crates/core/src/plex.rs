@@ -116,7 +116,7 @@ pub struct Album {
     pub art: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Track {
     pub id: String,
     #[serde(default)]
@@ -135,6 +135,9 @@ pub struct Track {
     /// In a queue: the listener asked for this one to play next.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub picked: bool,
+    /// In a shuffled queue: where this one belongs when the shuffle is undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<usize>,
 }
 
 /// A track with the facts about its file that the library needs.
@@ -335,6 +338,7 @@ impl Meta {
             rate: audio.and_then(|s| s.sampling_rate),
             path: part.key,
             picked: false,
+            home: None,
         })
     }
 }

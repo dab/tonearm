@@ -404,6 +404,7 @@ const drawVersions = a => {
 };
 $('album-artist').onclick = () => { const p = artists.find(p => p.id === album.artist_id); if (p) openArtist(p); };
 
+const canPlay = yes => { for (const id of ['play-album', 'shuffle-album', 'add-album']) $(id).disabled = !yes; };
 const showAlbum = async (a, scroll = 0) => {
   album = a; tracks = [];
   $('album-artist').hidden = false;
@@ -419,7 +420,7 @@ const showAlbum = async (a, scroll = 0) => {
   $('album-artist').textContent = a.artist;
   $('album-facts').textContent = a.year ?? '';
   $('tracks').replaceChildren();
-  $('play-album').disabled = $('add-album').disabled = true;
+  canPlay(false);
   if (!$('versions').contains(document.activeElement)) $('album-title').focus({ preventScroll: true });
   let list;
   try { list = await call('tracks', { album: a.id }); } catch { return; }
@@ -428,7 +429,7 @@ const showAlbum = async (a, scroll = 0) => {
   const first = tracks[0], total = tracks.reduce((n, t) => n + t.seconds, 0);
   const format = first?.codec && codecName(first.codec) + (first.rate ? ` ${first.bits ? first.bits + '-bit ' : ''}${khz(first.rate)}` : '');
   $('album-facts').textContent = [a.year, `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}`, `${Math.max(1, Math.round(total / 60))} min`, format].filter(Boolean).join(' · ');
-  $('play-album').disabled = $('add-album').disabled = !tracks.length;
+  canPlay(tracks.length);
   const discs = new Set(tracks.map(t => t.disc)).size > 1;
   let disc = null;
   $('tracks').replaceChildren(...tracks.flatMap((t, i) => {
@@ -444,8 +445,8 @@ const showAlbum = async (a, scroll = 0) => {
   mark();
   $('view').scrollTop = scroll;
 };
-const playFrom = async (list, index) => {
-  if (await changeQueue('play', { tracks: list, index }) && canUndo) say('Playing something else. Your queue can be brought back.', undoQueue);
+const playFrom = async (list, index, shuffled = false) => {
+  if (await changeQueue('play', { tracks: list, index, shuffled }) && canUndo) say('Playing something else. Your queue can be brought back.', undoQueue);
 };
 // Changes the queue on the engine's side first, then shows the result. Meanwhile
 // status messages wait, or their index would be read in the wrong version of the queue.
@@ -471,6 +472,7 @@ const setQueue = async view => {
   const now = await invoke('status');
   queue = view.tracks;
   canUndo = view.undo;
+  $('shuffle').setAttribute('aria-pressed', !!view.shuffled);
   const scroll = $('queue').scrollTop;
   $('queue-list').replaceChildren(...queue.map((t, i) => {
     const b = make('button', { className: 'track' }, make('span', {}, t.title, make('small', { textContent: t.artist })), make('span', { textContent: clock(t.seconds) }));
@@ -559,6 +561,7 @@ const drag = (e, list, scroller, from, moved) => {
   document.addEventListener('pointercancel', cancel);
 };
 $('play-album').onclick = () => playFrom(tracks, 0);
+$('shuffle-album').onclick = () => playFrom(tracks, 0, true);
 
 // ---- Playlists
 
@@ -588,14 +591,14 @@ const showPlaylist = async (p, scroll = 0) => {
   $('about').hidden = !p.about;
   $('about-more').hidden = $('about').scrollHeight <= $('about').clientHeight + 2;
   $('play-album').textContent = 'Play';
-  $('play-album').disabled = $('add-album').disabled = true;
+  canPlay(false);
   $('tracks').replaceChildren();
   $('album-title').focus({ preventScroll: true });
   let list;
   try { list = await call('playlist', { id: p.id }); } catch { return; }
   if (place.playlist !== p || place.album) return; // the listener has moved on
   tracks = list.map(e => e.track);
-  $('play-album').disabled = $('add-album').disabled = !tracks.length;
+  canPlay(tracks.length);
   $('tracks').replaceChildren(...list.map(({ track: t, place: spot }, i) => {
     const b = make('button', { className: 'track' }, make('span', { textContent: i + 1 }),
       make('span', {}, t.title, make('small', { textContent: `${t.artist} – ${t.album}` })), make('span', { textContent: clock(t.seconds) }));
@@ -785,7 +788,7 @@ const show = s => {
     $('now-artist').textContent = t?.artist ?? 'Pick an album to start';
     $('now-art').hidden = !t?.art;
     if (t?.art) $('now-art').src = art(t.art, 120);
-    for (const id of ['now', 'previous', 'toggle', 'next', 'seek']) $(id).disabled = !t;
+    for (const id of ['now', 'shuffle', 'previous', 'toggle', 'next', 'seek']) $(id).disabled = !t;
     document.title = t ? `${t.title} – ${t.artist}` : 'Tonearm';
     mark();
   }
@@ -802,6 +805,14 @@ const show = s => {
 $('toggle').onclick = () => run('control', { action: 'toggle' });
 $('next').onclick = () => run('control', { action: 'next' });
 $('previous').onclick = () => run('control', { action: 'previous' });
+$('shuffle').onclick = () => { if (!changing) changeQueue('queue_shuffle', { on: $('shuffle').ariaPressed !== 'true' }); };
+const repeats = { off: ['all', 'Repeat is off'], all: ['one', 'Repeating the queue'], one: ['off', 'Repeating this song'] };
+const drawRepeat = mode => {
+  $('repeat').dataset.mode = mode;
+  $('repeat').title = repeats[mode][1];
+  $('repeat').setAttribute('aria-label', repeats[mode][1]);
+};
+$('repeat').onclick = async () => { try { drawRepeat(await call('repeat', { mode: repeats[$('repeat').dataset.mode][0] })); } catch {} };
 $('now').onclick = () => { closeSheets(); const a = byId.get(queue[status.index]?.album_id); if (a && album?.id !== a.id) enter({ album: a }); };
 $('seek').oninput = () => { seeking = true; fill($('seek')); $('time').textContent = `${clock(+$('seek').value)} / ${clock(+$('seek').max)}`; };
 $('seek').onchange = async () => { await run('seek', { seconds: +$('seek').value }); seeking = false; };
@@ -912,6 +923,7 @@ document.addEventListener('keydown', e => {
     listen('reading', e => reading(e.payload)),
   ]);
   drawOutput(await invoke('outputs'));
+  drawRepeat(await invoke('repeat'));
   await start();
 })();
 }

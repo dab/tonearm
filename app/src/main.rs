@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tonearm_core::discover;
-use tonearm_core::engine::{Device, Engine, Item, Notice, Profile, Status};
+use tonearm_core::engine::{Device, Engine, Item, Notice, Profile, Repeat, Status};
 use tonearm_core::library::{Library, Shelf, Shown, Songs};
 use tonearm_core::plex::{self, Artist, Entry, Pin, Playlist, Plex, Section, Server, Track};
+use tonearm_core::shuffle;
 
 use settings::{Local, Settings};
 
@@ -59,6 +60,7 @@ enum Undo {
 struct QueueView {
     tracks: Vec<Track>,
     undo: bool,
+    shuffled: bool,
 }
 
 impl Current {
@@ -66,6 +68,7 @@ impl Current {
         QueueView {
             tracks: self.tracks.clone(),
             undo: self.undo.is_some(),
+            shuffled: shuffle::is_on(&self.tracks),
         }
     }
 }
@@ -581,8 +584,15 @@ async fn tracks(app: State<'_, App>, album: String) -> Reply<Vec<Track>> {
 }
 
 #[tauri::command(async)]
-fn play(app: State<'_, App>, tracks: Vec<Track>, index: usize) -> Reply<QueueView> {
+fn play(app: State<'_, App>, mut tracks: Vec<Track>, index: usize, shuffled: bool) -> Reply<QueueView> {
     let server = app.current()?;
+    for t in &mut tracks {
+        (t.picked, t.home) = (false, None);
+    }
+    if shuffled {
+        shuffle::remember(&mut tracks);
+        tracks = reorder(&tracks, &shuffle::mixed(tracks.len(), 0, random));
+    }
     let mut queue = lock(&app.queue);
     let before = app.engine.status();
     app.engine.play(items(&server, &tracks)?, index)?;
@@ -590,6 +600,53 @@ fn play(app: State<'_, App>, tracks: Vec<Track>, index: usize) -> Reply<QueueVie
     queue.undo = std::mem::take(&mut queue.edited).then_some(Undo::Replaced { tracks: old, at: before });
     keep_queue(&app, &server, &queue);
     Ok(queue.view())
+}
+
+fn random(below: usize) -> usize {
+    (uuid::Uuid::new_v4().as_u64_pair().1 << 2 >> 2) as usize % below
+}
+
+fn reorder(tracks: &[Track], order: &[usize]) -> Vec<Track> {
+    order.iter().map(|i| tracks[*i].clone()).collect()
+}
+
+/// Mixes what is still to come, or puts everything back in order around the current track.
+/// Tracks picked to play next keep their place.
+#[tauri::command(async)]
+fn queue_shuffle(app: State<'_, App>, on: bool) -> Reply<QueueView> {
+    let server = app.current()?;
+    let mut queue = lock(&app.queue);
+    let mut tracks = queue.tracks.clone();
+    let order = if on {
+        shuffle::remember(&mut tracks);
+        let next = app.engine.status().index.map_or(0, |i| i + 1).min(tracks.len());
+        let picked = tracks[next..].iter().take_while(|t| t.picked).count();
+        shuffle::mixed(tracks.len(), next + picked, random)
+    } else {
+        shuffle::restored(&tracks)
+    };
+    app.engine.arrange(&order)?;
+    queue.tracks = reorder(&tracks, &order);
+    if !on {
+        queue.tracks.iter_mut().for_each(|t| t.home = None);
+    }
+    if matches!(queue.undo, Some(Undo::Removed { .. })) {
+        queue.undo = None; // the place it came from is gone
+    }
+    keep_queue(&app, &server, &queue);
+    Ok(queue.view())
+}
+
+/// Changes what happens at the end of a track or the queue, and tells what is set.
+#[tauri::command(async)]
+fn repeat(app: State<'_, App>, mode: Option<Repeat>) -> Reply<Repeat> {
+    let mut s = lock(&app.settings);
+    if let Some(mode) = mode {
+        app.engine.set_repeat(mode)?;
+        s.repeat = mode;
+        s.save();
+    }
+    Ok(s.repeat)
 }
 
 /// Saves the queue as it is now. Each version has its own id, so that after a crash
@@ -622,7 +679,7 @@ fn queue_add(app: State<'_, App>, mut tracks: Vec<Track>, next: bool) -> Reply<Q
     let mut queue = lock(&app.queue);
     let new = items(&server, &tracks)?;
     for t in &mut tracks {
-        t.picked = next;
+        (t.picked, t.home) = (next, None);
     }
     if queue.tracks.is_empty() {
         app.engine.restore(new, 0, 0.0)?;
@@ -634,6 +691,7 @@ fn queue_add(app: State<'_, App>, mut tracks: Vec<Track>, next: bool) -> Reply<Q
             at = after + queue.tracks[after..].iter().take_while(|t| t.picked).count();
         }
         app.engine.insert(new, at)?;
+        shuffle::settle(&queue.tracks, at, &mut tracks);
         queue.tracks.splice(at..at, tracks);
     }
     queue.edited = true;
@@ -958,6 +1016,7 @@ fn main() {
             )?;
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device))?;
+            engine.set_repeat(settings.repeat)?;
             app.manage(App {
                 engine,
                 plex,
@@ -995,6 +1054,8 @@ fn main() {
             remove_from_playlist,
             resume,
             queue_add,
+            queue_shuffle,
+            repeat,
             queue_move,
             queue_remove,
             queue_clear,

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tonearm_core::engine::{Engine, Item, Notice, Profile, Status};
+use tonearm_core::engine::{Engine, Item, Notice, Profile, Repeat, Status};
 use tonearm_core::signal::Verdict;
 
 fn dirs() -> Vec<PathBuf> {
@@ -95,6 +95,11 @@ impl Rig {
 
 /// Plays the tracks into a file and returns the samples, scaled back to `bits`.
 fn capture(name: &str, tracks: &[Vec<i32>], bits: u32) -> Vec<i32> {
+    capture_repeating(name, tracks, bits, Repeat::Off)
+}
+
+/// With a repeat, goes on until at least three rounds are written.
+fn capture_repeating(name: &str, tracks: &[Vec<i32>], bits: u32, repeat: Repeat) -> Vec<i32> {
     let dir = folder(name);
     let items = tracks
         .iter()
@@ -103,7 +108,16 @@ fn capture(name: &str, tracks: &[Vec<i32>], bits: u32) -> Vec<i32> {
         .collect();
     let out = dir.join("out.pcm");
     let r = rig(&[("ao", "pcm"), ("ao-pcm-file", out.to_str().unwrap()), ("ao-pcm-waveheader", "no"), ("ao-pcm-append", "yes")]);
+    r.engine.set_repeat(repeat).unwrap();
     r.engine.play(items, 0).unwrap();
+    if repeat != Repeat::Off {
+        let round: usize = tracks.iter().map(|t| t.len() * bits as usize / 8).sum();
+        while std::fs::metadata(&out).map_or(0, |m| m.len()) < 3 * round as u64 {
+            assert!(r.engine.status().playing);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        r.engine.set_repeat(Repeat::Off).unwrap();
+    }
     r.until("the end of the queue", |s| !s.playing && s.index == Some(0));
     drop(r);
     std::thread::sleep(Duration::from_millis(300)); // let mpv close the file
@@ -308,6 +322,100 @@ fn certificates_are_checked() {
         r.engine.play(vec![Item { url: url.into(), ..Item::default() }], 0).unwrap();
         r.problem();
     }
+}
+
+#[test]
+fn the_queue_can_be_put_in_another_order_while_it_plays() {
+    let dir = folder("arrange");
+    let item = |n: usize| wav(&dir.join(format!("{n}.wav")), &vec![0; 44100 * 2 * (10 + n)], 44100, 16);
+    let r = rig(&[("ao", "null")]);
+    let e = &r.engine;
+    e.play((0..5).map(item).collect(), 1).unwrap();
+    let before = r.until("track 1 playing", |s| s.playing && s.duration == 11.0 && s.position > 0.3);
+    e.arrange(&[3, 0, 4, 1, 2]).unwrap();
+    let s = r.until("the same track, further on", |s| s.position > before.position + 0.3);
+    assert!(s.playing && s.index == Some(3) && s.duration == 11.0, "{s:?}");
+    for (place, track) in [3, 0, 4, 1, 2].into_iter().enumerate() {
+        e.jump(place).unwrap();
+        r.until("the right track in each place", |s| s.index == Some(place) && s.duration == (10 + track) as f64);
+    }
+    assert!(e.arrange(&[0, 1, 2]).is_err() && e.arrange(&[0, 0, 1, 2, 3]).is_err());
+    // A queue that waits is put in order as well, without starting it.
+    e.restore((0..5).map(item).collect(), 4, 2.0).unwrap();
+    e.arrange(&[4, 3, 2, 1, 0]).unwrap();
+    let s = e.status();
+    assert!(!s.playing && s.index == Some(0) && s.position == 2.0, "{s:?}");
+    e.toggle().unwrap();
+    r.until("its own track plays", |s| s.playing && s.duration == 14.0 && s.position > 2.1);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn repeating_neither_adds_nor_loses_a_sample() {
+    let check = |name: &str, tracks: &[Vec<i32>], repeat| {
+        let round = tracks.concat();
+        let got = capture_repeating(name, tracks, 16, repeat);
+        assert!(got.len() >= 3 * round.len());
+        assert_same(&got, &round.repeat(got.len() / round.len()));
+    };
+    check("again-all", &[noise(44100, 16, 1), noise(30000, 16, 2)], Repeat::All);
+    check("again-one", &[noise(50000, 16, 3)], Repeat::One);
+}
+
+/// The output holds half a second of sound; starting again must not throw it away.
+#[test]
+fn a_repeated_track_is_heard_to_its_end() {
+    let dir = folder("whole");
+    for repeat in [Repeat::One, Repeat::All] {
+        let track = wav(&dir.join("t.wav"), &vec![0; 44100 * 2 * 3 / 2], 44100, 16); // 1.5 s
+        let r = rig(&[("ao", "null")]);
+        r.engine.set_repeat(repeat).unwrap();
+        r.engine.play(vec![track], 0).unwrap();
+        let mut starts = Vec::new();
+        let mut last = f64::MAX;
+        while starts.len() < 5 {
+            let s = r.until("playing", |s| s.playing);
+            if s.position < last {
+                starts.push(Instant::now());
+            }
+            last = s.position;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let round = (starts[4] - starts[1]).as_secs_f64() / 3.0;
+        eprintln!("{repeat:?}: a round takes {round:.2} s");
+        assert!((round - 1.5).abs() < 0.15, "{repeat:?}: a round of 1.5 s took {round:.2} s");
+    }
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn repeat_goes_round_the_queue_or_stays_on_one_track() {
+    let dir = folder("repeat");
+    let item = |n: usize| wav(&dir.join(format!("{n}.wav")), &vec![0; 44100 * 2 + 8820 * n], 44100, 16);
+    let r = rig(&[("ao", "null")]);
+    let e = &r.engine;
+    e.set_repeat(Repeat::All).unwrap();
+    e.play(vec![item(0), item(1)], 1).unwrap();
+    r.until("the last track", |s| s.playing && s.index == Some(1) && s.position > 0.2);
+    r.until("round to the first", |s| s.playing && s.index == Some(0) && s.position > 0.2);
+    r.until("and on", |s| s.playing && s.index == Some(1) && s.position > 0.2);
+    e.next().unwrap();
+    r.until("next goes round too", |s| s.playing && s.index == Some(0) && s.position > 0.1);
+    e.previous().unwrap();
+    r.until("and so does previous", |s| s.playing && s.index == Some(1) && s.position > 0.1);
+
+    e.set_repeat(Repeat::One).unwrap();
+    r.until("still the same one", |s| s.playing && s.index == Some(1) && s.position > 0.2);
+    std::thread::sleep(Duration::from_millis(2500));
+    r.until("still the same one", |s| s.playing && s.index == Some(1) && s.position > 0.2);
+    e.next().unwrap();
+    r.until("another one can be chosen", |s| s.playing && s.index == Some(0) && s.position > 0.1);
+
+    e.set_repeat(Repeat::Off).unwrap();
+    e.jump(1).unwrap();
+    r.until("the last track plays", |s| s.playing && s.index == Some(1));
+    r.until("the end", |s| !s.playing && s.index == Some(0) && s.position == 0.0);
+    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]

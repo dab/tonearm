@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tonearm_core::engine::{Profile, SYSTEM_DEVICE};
+use tonearm_core::engine::{Profile, Repeat, SYSTEM_DEVICE};
 
 /// A server on this network that is used without a Plex account.
 #[derive(Clone, Serialize, Deserialize)]
@@ -25,6 +25,7 @@ pub struct Settings {
     pub section: Option<String>,
     pub device: String,
     pub profiles: HashMap<String, Profile>,
+    pub repeat: Repeat,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -38,6 +39,7 @@ impl Default for Settings {
             section: None,
             device: SYSTEM_DEVICE.into(),
             profiles: HashMap::new(),
+            repeat: Repeat::Off,
             path: PathBuf::new(),
         }
     }

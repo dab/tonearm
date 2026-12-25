@@ -10,6 +10,7 @@ A minimal, bit-perfect music player for Plex on Windows, macOS and Linux. No Ple
 
 - The library is read once in the background, kept in the app's cache folder and read again when the server says it changed. Signing out deletes it.
 - The queue and the place in it are saved there too, and come back paused.
+- Play keeps the order; Shuffle mixes, and switching it off puts the queue back in order. Repeat works on the queue or one song and is remembered.
 - Albums that exist in several qualities show as one; the best complete version leads.
 - The only things ever changed on the server are playlists, and only when asked to.
 

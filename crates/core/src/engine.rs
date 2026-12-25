@@ -25,6 +25,17 @@ impl Default for Profile {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Repeat {
+    #[default]
+    Off,
+    /// The queue starts again when it ends.
+    All,
+    /// The current track plays until another one is chosen.
+    One,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Device {
     pub id: String,
@@ -68,6 +79,7 @@ struct State {
     halted: bool,
     device: String,
     profile: Profile,
+    repeat: Repeat,
     failures: u32,
 }
 
@@ -204,6 +216,40 @@ impl Engine {
         Ok(())
     }
 
+    /// Puts the queue in another order: `order` lists, for each new place, the place its
+    /// track has now. What is playing carries on.
+    pub fn arrange(&self, order: &[usize]) -> Result<(), String> {
+        let mut s = self.state();
+        let mut now: Vec<usize> = (0..s.items.len()).collect();
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        if sorted != now {
+            return Err("The queue has changed meanwhile".into());
+        }
+        // Only moves, so that mpv never loses the track it is playing.
+        for (to, wanted) in order.iter().enumerate() {
+            let from = to + now[to..].iter().position(|i| i == wanted).unwrap_or(0);
+            if from != to {
+                self.mpv.command(&["playlist-move", &from.to_string(), &to.to_string()])?;
+                let item = now.remove(from);
+                now.insert(to, item);
+            }
+        }
+        s.items = order.iter().map(|i| s.items[*i].clone()).collect();
+        s.index = s.index.and_then(|i| order.iter().position(|o| *o == i));
+        Ok(())
+    }
+
+    /// mpv repeats by itself, so the join is as gapless as any other.
+    pub fn set_repeat(&self, repeat: Repeat) -> Result<(), String> {
+        let mut s = self.state();
+        let endless = |on: bool| if on { "inf" } else { "no" };
+        self.mpv.set("loop-playlist", endless(repeat == Repeat::All))?;
+        self.mpv.set("loop-file", endless(repeat == Repeat::One))?;
+        s.repeat = repeat;
+        Ok(())
+    }
+
     /// Empties the queue and lets go of the device.
     pub fn clear(&self) -> Result<(), String> {
         let mut s = self.state();
@@ -270,18 +316,27 @@ impl Engine {
     }
 
     pub fn next(&self) -> Result<(), String> {
-        let index = self.state().index;
-        index.map_or(Ok(()), |i| self.jump(i + 1))
+        let (index, count, repeat) = {
+            let s = self.state();
+            (s.index, s.items.len(), s.repeat)
+        };
+        match index {
+            Some(i) if i + 1 >= count && repeat != Repeat::Off => self.jump(0),
+            Some(i) => self.jump(i + 1),
+            None => Ok(()),
+        }
     }
 
     /// Back to the start of the track, or to the previous one if just started.
     pub fn previous(&self) -> Result<(), String> {
-        let (index, position) = {
+        let (index, position, count, repeat) = {
             let s = self.state();
-            (s.index, s.position)
+            (s.index, s.position, s.items.len(), s.repeat)
         };
         match index {
-            Some(i) if position > 3.0 || i == 0 => self.jump(i),
+            Some(i) if position > 3.0 => self.jump(i),
+            Some(0) if repeat == Repeat::Off => self.jump(0),
+            Some(0) => self.jump(count - 1),
             Some(i) => self.jump(i - 1),
             None => Ok(()),
         }
