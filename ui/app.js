@@ -686,6 +686,7 @@ const playlistChanged = async p => {
   await showPlaylist(place.playlist, $('view').scrollTop);
 };
 $('edit-playlist').onclick = () => {
+  if (!$('editor').hidden) return closeSheets();
   const p = place.playlist, at = $('edit-playlist').getBoundingClientRect();
   closeSheets();
   $('rename-to').value = p.title;
