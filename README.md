@@ -20,8 +20,8 @@
   <img src="docs/library-dark.webp" alt="The library: a wall of album covers, with the player below">
 </picture>
 
-- **Library.** Search as you type; sort by artist, title or year; filter by genre, decade and sound quality. If you own an album in several qualities, you see it once and the best version plays. Cannot decide? **Random album** opens one for you, from what the filters show.
-- **Queue.** Play next, add to the end, drag to reorder, undo. It is still there after a restart, paused where you left it. Right-click a song, here or in any list, to go to its artist or album.
+- **Library.** Search as you type; sort by artist, title or year; filter by genre, decade and sound quality. If you own an album in several qualities, you see it once and the best version plays. A filter finds damaged files and likely duplicates. Cannot decide? **Random album** opens one for you, from what the filters show, and **Random artist** does the same for artists.
+- **Queue.** Play next, add to the end, drag to reorder, shuffle, repeat, undo. It is still there after a restart, paused where you left it. Right-click a song, here or in any list, to go to its artist or album.
 - **Playlists.** Make, rename, reorder and delete them. They are stored on your Plex server, so your other Plex apps have them too.
 - **Gapless.** Live albums and long mixes play without a break between songs of the same format.
 - **Light and dark.** It follows your system, with six accent colours to choose from.
@@ -48,7 +48,7 @@ Click the label next to the volume to choose an output and how to use it. Each o
 
 <img src="docs/equalizer.webp" alt="The equalizer with a preset for a pair of headphones">
 
-Type the name of your headphones and pick them: there are about 6,000 presets from [AutoEq](https://github.com/jaakkopasanen/AutoEq). Then drag the points until you like it, or draw your own curve. Files from AutoEq, Equalizer APO and Room EQ Wizard open as well. Headphones and loudspeakers each keep their own curve. Switched off, it does not touch a single sample.
+Type the name of your headphones and pick them: there are about 6,000 presets from [AutoEq](https://github.com/jaakkopasanen/AutoEq). Then drag the points until you like it, or draw your own curve. Files from AutoEq, Equalizer APO and Room EQ Wizard open as well. Each output keeps its own curve. Switched off, it does not touch a single sample.
 
 ### Something to look at
 
@@ -62,19 +62,17 @@ Click the cover to turn it into a visualizer, and right-click to choose one: Mag
 
 Tell Claude "a calm hour of jazz, then something livelier", and it fills your queue from the albums you own. This is **off** until you switch it on in the menu.
 
-- It can search your library, see what is playing, and add to the queue. Every change can be undone.
+- It can search your library, see what is playing, and add to the queue, or replace it when you ask for that. Every change can be undone.
 - It sees the names of songs, albums and artists. It never sees your server's address, your sign-in or where files are.
 - It cannot change the volume, the output or your playlists.
 
 ## Get it
 
-Tonearm is young, and **there is no ready-made download page yet**.
-
 | System | How to get it | State |
 | --- | --- | --- |
-| **Windows** 11 (10 should work too) | [Build it yourself](CLAUDE.md#build) | Made and used on it |
-| **Linux**, Steam Deck | Newest [build on GitHub](../../actions/workflows/build.yml), under *Artifacts* (sign in to GitHub first), or build it | Its sound tests pass, but it has hardly been used yet |
-| **macOS** 13 or later, Apple silicon | Same page as Linux | **Not tried on a real Mac yet** |
+| **Windows** 11 | [Build it yourself](CLAUDE.md#build) | Made and used on it |
+| **Linux**, Steam Deck | Newest [build on GitHub](../../actions/workflows/build.yml), under *Artifacts* (sign in to GitHub first), or build it | Starts, and its automatic tests pass. Not tried on a real Steam Deck |
+| **macOS** 13 or later, Apple silicon | Same page as Linux | Built automatically. Not tried on a real Mac |
 
 - **Linux.** Open `Tonearm.flatpak` with your software centre, or run `flatpak install Tonearm.flatpak`. On a Steam Deck, do this in Desktop Mode. For Debian and Ubuntu there is also a `.deb`.
 - **macOS.** The app is not signed by a registered developer, so the Mac stops it the first time. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
@@ -119,8 +117,6 @@ Other AI apps that speak MCP can start the program `tonearm-link` themselves.
 **What does it change on my server?** Only playlists, and only when you do it. It never touches your files.
 
 **What does it send, and where?** It talks to your server, and to plex.tv to sign you in and find your servers. There is no tracking. On Windows, macOS and most Linux systems your sign-in is kept in the system's own password store; signing out deletes the copy of your library.
-
-**What can it not do?** Media keys, play counts in Plex, lyrics, evening out loudness between songs, and downloads for offline listening are not there. A phone app is a wish, not a plan.
 
 ## Help out
 
