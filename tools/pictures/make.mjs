@@ -27,7 +27,7 @@ const cdp = (method, params = {}) => new Promise((r, no) => { const late = setTi
 const js = async expression => { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(expression + '\n' + r.exceptionDetails.exception?.description); return r.result.value; };
 const until = async e => { for (let i = 0; i < 200; i++) { if (await js(e)) return; await wait(50); } throw Error('Never came: ' + e); };
 const size = (width, height, scale, theme) => Promise.all([cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false }), cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] })]);
-const el = id => `document.getElementById('${id}')`, sleeve = title => `[...document.querySelectorAll('.sleeve')].find(b => b.title.startsWith('${title}'))`;
+const el = id => `document.getElementById('${id}')`, sleeve = title => `[...document.querySelectorAll('.sleeve')].find(b => b.dataset.tip.startsWith('${title}'))`;
 const still = async name => {
   await js("document.activeElement?.blur()"); await wait(500);
   const { data } = await cdp('Page.captureScreenshot', { format: 'webp', quality: 88 });

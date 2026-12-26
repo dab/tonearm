@@ -17,6 +17,10 @@ paths:
 - Text keeps a contrast of at least **4.5:1**, controls and their edges **3:1**, also on translucent surfaces over a black or a white cover. Measure it.
 - The six accents are 60 degrees of hue apart and equal in contrast. A new one needs a line in that list, solved to the same contrast, and a button in `index.html`.
 
+## Tooltips
+
+- Never `title`: the system draws those over our menus, and WebKit on Linux keeps an old one. Use `data-tip` in `index.html` and `tip` in `make`; the end of `app.js` shows them. A button still needs its `aria-label`.
+
 ## Traps
 
 - Many short class names have a meaning already: `.off` and `.on` switch icons in full screen, `.choice` is a row in the playlist picker. Search `style.css` before you make a new one.

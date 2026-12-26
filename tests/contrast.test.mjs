@@ -73,7 +73,9 @@ scene('Playlists and albums can be read', async app => {
   await app.click('#edit-playlist'); await app.click('#delete'); await app.settled(); await audit(app, 'deleting it'); await app.click('#edit-playlist');
   await app.js(() => one('[data-tab=albums]').click()); await app.open('Lantern'); await app.settled();
   await app.click('#add-album'); await app.settled(); await audit(app, 'the menu for adding'); await app.key('Escape');
-  await app.click('#tracks .track', 0, 'right'); await app.settled(); await audit(app, 'the menu of a song');
+  await app.click('#tracks .track', 0, 'right'); await app.settled(); await audit(app, 'the menu of a song'); await app.key('Escape');
+  const back = await app.box('#shuffle'); await app.mouse('Moved', back.midX - 3, back.midY); await app.mouse('Moved', back.midX, back.midY); await app.until('a tooltip', () => !$('tip').hidden); await audit(app, 'a tooltip');
+  await app.click('#tracks .track', 0, 'right');
   await app.click('#add-playlist'); await app.settled(); await audit(app, 'choosing a playlist'); await app.key('Escape');
   await app.js(() => { $('add-album').click(); $('add-last').click(); }); await app.until('queued', () => !$('now').disabled); await app.settled(); await audit(app, 'an album with a message');
 });

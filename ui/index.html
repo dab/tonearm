@@ -75,15 +75,15 @@
 
   <section id="playing" aria-label="Now playing" data-tauri-drag-region="deep" hidden>
     <div id="ambient" aria-hidden="true"></div>
-    <button id="playing-close" class="icon" aria-label="Back to the library" title="Back to the library"><svg viewBox="0 0 24 24"><path d="M5.500 9l6.500 6.500L18.500 9"/></svg></button>
-    <button id="playing-full" class="icon" aria-label="Full screen" title="Full screen (F11)"><svg viewBox="0 0 24 24"><path class="off" d="M14 5h5v5M19 5l-5.500 5.500M10 19H5v-5M5 19l5.500-5.500"/><path class="on" d="M19 10h-5V5M14 10l5.500-5.500M5 14h5v5M10 14l-5.500 5.500"/></svg></button>
+    <button id="playing-close" class="icon" aria-label="Back to the library" data-tip="Back to the library"><svg viewBox="0 0 24 24"><path d="M5.500 9l6.500 6.500L18.500 9"/></svg></button>
+    <button id="playing-full" class="icon" aria-label="Full screen" data-tip="Full screen (F11)"><svg viewBox="0 0 24 24"><path class="off" d="M14 5h5v5M19 5l-5.500 5.500M10 19H5v-5M5 19l5.500-5.500"/><path class="on" d="M19 10h-5V5M14 10l5.500-5.500M5 14h5v5M10 14l-5.500 5.500"/></svg></button>
     <div id="playing-now">
-      <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-fill" class="icon" aria-label="Fill the screen" title="Fill the screen (F)"><svg viewBox="0 0 24 24"><path class="off" d="M5 9.500V5h4.500M14.500 5H19v4.500M19 14.500V19h-4.500M9.500 19H5v-4.500"/><path class="on" d="M9.500 5v4.500H5M19 9.500h-4.500V5M14.500 19v-4.500H19M5 14.500h4.500V19"/></svg></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" title="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
+      <div id="playing-cover" class="cover"><img id="playing-art" alt=""><canvas id="visual" aria-hidden="true"></canvas><button id="visual-switch" aria-label="Show the visualizer"></button><button id="visual-fill" class="icon" aria-label="Fill the screen" data-tip="Fill the screen (F)"><svg viewBox="0 0 24 24"><path class="off" d="M5 9.500V5h4.500M14.500 5H19v4.500M19 14.500V19h-4.500M9.500 19H5v-4.500"/><path class="on" d="M9.500 5v4.500H5M19 9.500h-4.500V5M14.500 19v-4.500H19M5 14.500h4.500V19"/></svg></button><button id="visual-choose" class="icon" aria-label="Choose a visualizer" data-tip="Choose a visualizer" aria-expanded="false" aria-controls="visuals"><svg viewBox="0 0 24 24"><path d="M5 10v4M9.700 6v12M14.300 8.500v7M19 10.500v3"/></svg></button></div>
       <div id="playing-text"><h1 id="playing-title" tabindex="-1"></h1><button id="playing-artist" class="link"></button><button id="playing-album" class="link"></button></div>
     </div>
     <aside id="queue" aria-label="Queue" data-tauri-drag-region="false">
       <div class="queue-head" data-tauri-drag-region="deep"><div><h2>Queue</h2><span id="queue-facts" class="soft"></span></div>
-        <button id="queue-undo" class="quiet" hidden>Undo</button><button id="queue-save" class="quiet" title="Save the queue as a playlist">Save</button><button id="queue-clear" class="quiet">Clear</button></div>
+        <button id="queue-undo" class="quiet" hidden>Undo</button><button id="queue-save" class="quiet" data-tip="Save the queue as a playlist">Save</button><button id="queue-clear" class="quiet">Clear</button></div>
       <div id="queue-scroll">
         <p id="queue-empty" class="soft">Nothing here yet. Play an album, or use + next to a song.</p>
         <ol id="queue-list"></ol>
@@ -127,12 +127,12 @@
     <label for="server">Server</label><select id="server"></select>
     <fieldset id="accents">
       <legend>Accent colour <span id="accent-name"></span></legend>
-      <input type="radio" name="accent" value="red" data-accent="red" aria-label="Red" title="Red">
-      <input type="radio" name="accent" value="gold" data-accent="gold" aria-label="Gold" title="Gold">
-      <input type="radio" name="accent" value="green" data-accent="green" aria-label="Green" title="Green">
-      <input type="radio" name="accent" value="cyan" data-accent="cyan" aria-label="Cyan" title="Cyan">
-      <input type="radio" name="accent" value="blue" data-accent="blue" aria-label="Blue" title="Blue">
-      <input type="radio" name="accent" value="pink" data-accent="pink" aria-label="Pink" title="Pink">
+      <input type="radio" name="accent" value="red" data-accent="red" aria-label="Red" data-tip="Red">
+      <input type="radio" name="accent" value="gold" data-accent="gold" aria-label="Gold" data-tip="Gold">
+      <input type="radio" name="accent" value="green" data-accent="green" aria-label="Green" data-tip="Green">
+      <input type="radio" name="accent" value="cyan" data-accent="cyan" aria-label="Cyan" data-tip="Cyan">
+      <input type="radio" name="accent" value="blue" data-accent="blue" aria-label="Blue" data-tip="Blue">
+      <input type="radio" name="accent" value="pink" data-accent="pink" aria-label="Pink" data-tip="Pink">
     </fieldset>
     <label class="switch">Let AI apps use Tonearm<input type="checkbox" role="switch" id="ai-apps" aria-describedby="ai-text"></label>
     <p id="ai-text" class="soft">Apps like Claude can search your library and fill the queue. They see song and artist names, never your server or sign-in.</p>
@@ -183,7 +183,7 @@
     <span id="seek-tip" aria-hidden="true" hidden></span>
     <button id="now" aria-label="Show what is playing" aria-expanded="false" aria-controls="playing" disabled><span id="now-cover" class="cover" hidden><img id="now-art" alt=""><svg viewBox="0 0 24 24" aria-hidden="true"><path class="up" d="M6 14.500l6-6 6 6"/><path class="down" d="M6 9.500l6 6 6-6"/></svg></span><span><b id="now-title">Nothing playing</b><small id="now-artist">Pick an album to start</small></span></button>
     <div class="transport">
-      <button id="shuffle" class="icon" aria-label="Shuffle" aria-pressed="false" title="Shuffle" disabled><svg viewBox="0 0 24 24"><path d="M4 7h2.500c5.500 0 5 10 10.500 10h3M4 17h2.500c2.300 0 3.500-1.700 4.300-3.500M13.200 10.500C14 8.700 15 7 17 7h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></svg></button>
+      <button id="shuffle" class="icon" aria-label="Shuffle" aria-pressed="false" data-tip="Shuffle" disabled><svg viewBox="0 0 24 24"><path d="M4 7h2.500c5.500 0 5 10 10.500 10h3M4 17h2.500c2.300 0 3.500-1.700 4.300-3.500M13.200 10.500C14 8.700 15 7 17 7h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500"/></svg></button>
       <button id="previous" class="icon" aria-label="Previous track" disabled><svg viewBox="0 0 24 24" class="solid"><path d="M7 5h2.5v14H7zM19 5v14L10 12z"/></svg></button>
       <button id="toggle" aria-label="Play" disabled><svg viewBox="0 0 24 24" class="solid"><path id="toggle-shape" d="M8 5v14l11-7z"/></svg></button>
       <button id="next" class="icon" aria-label="Next track" disabled><svg viewBox="0 0 24 24" class="solid"><path d="M14.500 5H17v14h-2.500zM5 5v14l9-7z"/></svg></button>
@@ -194,17 +194,18 @@
       <button id="signal" aria-expanded="false" aria-controls="output"><i></i><span id="signal-text">Output</span></button>
       <svg id="speaker" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l4.500 3.500v-11L7 10z"/><path d="M15 9.500a3.500 3.500 0 0 1 0 5M17.500 7a7 7 0 0 1 0 10"/></svg>
       <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume">
-      <button id="queue-button" class="icon" aria-label="Queue" title="Queue" aria-expanded="false" aria-controls="playing"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/></svg></button>
+      <button id="queue-button" class="icon" aria-label="Queue" data-tip="Queue" aria-expanded="false" aria-controls="playing"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/></svg></button>
     </div>
   </footer>
 </div>
 
 <div id="window" role="group" aria-label="Window">
-  <button id="minimise" class="icon" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 24 24"><path d="M7 12h10"/></svg></button>
-  <button id="maximise" class="icon" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 24 24"><rect class="off" x="7.500" y="7.500" width="9" height="9" rx="1.500"/><path class="on" d="M9.500 9.500V8A1.500 1.500 0 0 1 11 6.500h5A1.500 1.500 0 0 1 17.500 8v5a1.500 1.500 0 0 1-1.500 1.500h-1.500M8 9.500h5a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 16v-5A1.500 1.500 0 0 1 8 9.500z"/></svg></button>
-  <button id="close" class="icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M7.500 7.500l9 9M16.500 7.500l-9 9"/></svg></button>
+  <button id="minimise" class="icon" aria-label="Minimise" data-tip="Minimise"><svg viewBox="0 0 24 24"><path d="M7 12h10"/></svg></button>
+  <button id="maximise" class="icon" aria-label="Maximise" data-tip="Maximise"><svg viewBox="0 0 24 24"><rect class="off" x="7.500" y="7.500" width="9" height="9" rx="1.500"/><path class="on" d="M9.500 9.500V8A1.500 1.500 0 0 1 11 6.500h5A1.500 1.500 0 0 1 17.500 8v5a1.500 1.500 0 0 1-1.500 1.500h-1.500M8 9.500h5a1.500 1.500 0 0 1 1.500 1.500v5a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 16v-5A1.500 1.500 0 0 1 8 9.500z"/></svg></button>
+  <button id="close" class="icon" aria-label="Close" data-tip="Close"><svg viewBox="0 0 24 24"><path d="M7.500 7.500l9 9M16.500 7.500l-9 9"/></svg></button>
 </div>
 
+<div id="tip" aria-hidden="true" hidden></div>
 <div id="notice" role="status" hidden><span id="notice-text"></span><button id="notice-undo" class="quiet" hidden>Undo</button><button id="notice-close" class="quiet">Dismiss</button></div>
 <script src="app.js"></script>
 </body>

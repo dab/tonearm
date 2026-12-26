@@ -1,5 +1,5 @@
 // Finding music: search, artists, filters, versions, and a server that changes or goes away.
-import { scene } from './app.mjs';
+import { scene, wait } from './app.mjs';
 
 // Opens the menu of a row with the right button and tells what it offers.
 const menu = async (app, selector, nth = 0) => {
@@ -23,7 +23,7 @@ scene('Search finds songs, artists and albums, and the way back works', async ap
   await app.type('search', 'part 3 lantern');
   await app.until('songs are found', () => !$('songs').hidden && !!one('#song-list .track'));
   await app.type('search', 'olafur harb');
-  await app.until('accents do not matter', () => { const l = all('.sleeve'); return l.length > 0 && l.every(b => /Harbour.* – Ólafur/.test(b.title)); });
+  await app.until('accents do not matter', () => { const l = all('.sleeve'); return l.length > 0 && l.every(b => /Harbour.* – Ólafur/.test(b.dataset.tip)); });
   await app.type('search', 'olafur');
   await app.until('the artist is found', () => !$('people').hidden && all('.person').length === 1);
   await app.click('.person');
@@ -44,7 +44,7 @@ scene('Filters combine and can be taken off', async app => {
   await app.click('.chip'); await app.until('one is off', () => all('.chip').length === 1);
   await app.js(() => $('clear').click()); await app.until('all are off', () => all('.sleeve').length === 62);
   await app.js(() => set('quality', 'hi-res')); await app.until('only hi-res', () => all('.sleeve').length > 20 && all('.sleeve').length < 62);
-  await app.js(() => { $('clear').click(); set('tidy', 'damaged'); }); await app.until('the damaged album', () => all('.sleeve').map(b => b.title).join() === 'Broken Bells – Quiet Engines');
+  await app.js(() => { $('clear').click(); set('tidy', 'damaged'); }); await app.until('the damaged album', () => all('.sleeve').map(b => b.dataset.tip).join() === 'Broken Bells – Quiet Engines');
   await app.js(() => { $('filter-button').click(); one('.sleeve').click(); });
   await app.until('its damaged songs are marked', () => $('tracks').textContent.match(/looks damaged/g)?.length === 2);
   await app.is('and the folder is told', () => $('folder').textContent.includes('Broken Bells'));
@@ -63,7 +63,7 @@ scene('Of two versions the better one comes first', async app => {
 
 scene('A right click leads to the artist and the album, from every list', async app => {
   await app.until('songs are read', () => !$('quality').disabled);
-  await app.is('from a cover', await menu(app, '.sleeve[title^="Slow Rivers –"]') === adds + ',Go to artist'); await app.click('#go-artist'); await artist(app, 'Marsh & Vale');
+  await app.is('from a cover', await menu(app, '.sleeve[data-tip^="Slow Rivers –"]') === adds + ',Go to artist'); await app.click('#go-artist'); await artist(app, 'Marsh & Vale');
   await app.is('nothing leads to where you are', await menu(app, '.sleeve') === adds); await app.key('Escape');
   await app.click('[data-tab=albums]'); await app.open('Slow Rivers');
   await app.is('from an album', await menu(app, '#tracks .track') === adds + ',Go to artist'); await app.key('Escape');
@@ -77,6 +77,19 @@ scene('A right click leads to the artist and the album, from every list', async 
   await app.click('.sleeve'); await app.until('it opens', () => songs() === 3);
   await menu(app, '#tracks .track', 2); await app.click('#go-album'); await album(app, 'Paper Moon');
   await app.click('#back'); await app.until('back to the playlist', () => $('album-title').textContent === 'Sunday Slow' && songs() === 3);
+});
+
+scene('A tooltip comes when the mouse rests, and never over a menu', async app => {
+  await app.until('songs are read', () => !$('quality').disabled);
+  const { midX: x, midY: y } = await app.box('.sleeve', 1), tip = () => app.js(() => $('tip').hidden ? '' : $('tip').textContent), rest = async (x, y) => { await app.mouse('Moved', x - 4, y); await app.mouse('Moved', x, y); await wait(900); };
+  await app.is('the system shows none of its own', () => !all('[title]').length);
+  await rest(x, y); await app.is('the whole name', await tip() === await app.js(() => all('.sleeve')[1].dataset.tip) && (await tip()).includes(' – '));
+  await app.is('beside the mouse, inside the window', () => { const r = $('tip').getBoundingClientRect(); return r.x >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; });
+  await app.clickAt(x, y, 'right'); await app.until('the menu', () => !$('adding').hidden); await app.is('the tooltip went at once', await tip() === ''); await wait(900); await app.is('and stays away', await tip() === '');
+  const other = await app.box('.sleeve', 0); await rest(other.midX, other.midY); await app.is('nor does another one come', await tip() === ''); await app.key('Escape');
+  await app.mouse('Moved', x, y); await app.clickAt(x, y, 'right'); await wait(900); await app.is('nor when the click is quick', await tip() === ''); await app.key('Escape');
+  await rest(x, y); await app.is('without a menu it is back', await tip() !== ''); await app.key('Escape'); await app.is('a key takes it away', await tip() === '');
+  const close = await app.box('#close'); await rest(close.midX, close.midY); await app.is('at the edge it stays inside', () => $('tip').textContent === 'Close' && $('tip').getBoundingClientRect().right <= innerWidth - 7);
 });
 
 scene('The queue leads to the artist and the album, and the music goes on', async app => {

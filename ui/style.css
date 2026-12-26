@@ -263,7 +263,9 @@ svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full 
 .playing #bar::before{background:color-mix(in srgb,var(--raise) 60%,#0000)}
 #seek{position:absolute;left:0;right:0;top:-10px;width:100%}
 #seek::-webkit-slider-runnable-track{border-radius:0}
-#seek-tip{position:absolute;top:-38px;transform:translateX(-50%);padding:3px 9px;border-radius:8px;background:var(--sheet);box-shadow:var(--float);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+#seek-tip,#tip{padding:3px 9px;border-radius:8px;background:var(--sheet);box-shadow:var(--float);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+#seek-tip{position:absolute;top:-38px;transform:translateX(-50%)}
+#tip{position:fixed;z-index:6;width:max-content;max-width:min(420px,calc(100vw - 16px));overflow-wrap:anywhere}
 #now{display:flex;gap:12px;align-items:center;justify-self:start;max-width:100%;margin-left:-8px;padding:7px 14px 7px 8px;border-radius:14px}
 #now:disabled{opacity:1}#now:hover:enabled{background:var(--fill)}
 #now>span:last-child{overflow:hidden}

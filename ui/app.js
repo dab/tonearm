@@ -3,8 +3,9 @@ const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = id => document.getElementById(id);
 
-const make = (tag, props = {}, ...children) => {
+const make = (tag, { tip, ...props } = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props);
+  if (tip) e.dataset.tip = tip;
   e.append(...children);
   return e;
 };
@@ -13,7 +14,7 @@ const setAccent = name => {
   const all = [...$('accents').querySelectorAll('input')], pick = all.find(i => i.value === name) ?? all[0];
   pick.checked = true;
   document.documentElement.dataset.accent = pick.value;
-  $('accent-name').textContent = pick.title;
+  $('accent-name').textContent = pick.dataset.tip;
 };
 $('ai-apps').onchange = async e => { e.target.checked = await invoke('ai_apps', { on: e.target.checked }); };
 setAccent(localStorage.accent);
@@ -314,7 +315,7 @@ const sorts = {
 // ---- The list: albums, artists, one artist, or what a search found
 
 const sleeve = a => {
-  const b = make('button', { className: 'sleeve', title: `${a.title} – ${a.artist}` },
+  const b = make('button', { className: 'sleeve', tip: `${a.title} – ${a.artist}` },
     cover(art(a.art, 360)), make('b', { textContent: a.title }), make('small', { textContent: place.artist ? a.year ?? '' : a.artist }));
   b.onclick = () => enter({ album: a });
   b.oncontextmenu = e => menuAt(e, { name: a.title, list: () => call('tracks', { album: a.id }), from: a });
@@ -525,7 +526,7 @@ const setQueue = async view => {
     const grip = gripFor($('queue-list'), $('queue-scroll'), i, t.title, (from, to) => !changing && changeQueue('queue_move', { from, to }));
     const x = iconButton('extra remove', 'M6 6l12 12M18 6L6 18', 'Remove from queue', `Remove ${t.title} from the queue`);
     x.onclick = () => removeFromQueue(i);
-    const row = make('li', { title: t.title }, b, grip, x);
+    const row = make('li', { tip: t.title }, b, grip, x);
     row.oncontextmenu = e => menuAt(e, { name: t.title, list: [t], from: t, queued: true });
     row.onkeydown = e => { if (e.key === 'Delete') removeFromQueue(i); };
     return row;
@@ -554,8 +555,8 @@ const drawLeft = () => {
   $('queue-clear').textContent = next.length ? 'Clear next' : 'Clear all';
 };
 
-const iconButton = (kind, path, title, label) => {
-  const b = make('button', { className: `icon ${kind}`, title, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
+const iconButton = (kind, path, tip, label) => {
+  const b = make('button', { className: `icon ${kind}`, tip, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
   b.setAttribute('aria-label', label);
   return b;
 };
@@ -633,7 +634,7 @@ const loadPlaylists = async () => {
 };
 const length = seconds => seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} min` : `${Math.floor(seconds / 3600)} h ${Math.round(seconds % 3600 / 60)} min`;
 const playlistCard = p => {
-  const b = make('button', { className: 'sleeve', title: p.title }, cover(art(p.art, 360)),
+  const b = make('button', { className: 'sleeve', tip: p.title }, cover(art(p.art, 360)),
     make('b', { textContent: p.title }), make('small', { textContent: count(p.songs, 'song') }));
   b.onclick = () => enter({ playlist: p });
   b.oncontextmenu = e => menuAt(e, { name: p.title, list: async () => (await call('playlist', { id: p.id })).map(e => e.track) });
@@ -906,7 +907,7 @@ $('shuffle').onclick = () => { if (!changing) changeQueue('queue_shuffle', { on:
 const repeats = { off: ['all', 'Repeat is off'], all: ['one', 'Repeating the queue'], one: ['off', 'Repeating this song'] };
 const drawRepeat = mode => {
   $('repeat').dataset.mode = mode;
-  $('repeat').title = repeats[mode][1];
+  $('repeat').dataset.tip = repeats[mode][1];
   $('repeat').setAttribute('aria-label', repeats[mode][1]);
 };
 $('repeat').onclick = async () => { try { drawRepeat(await call('repeat', { mode: repeats[$('repeat').dataset.mode][0] })); } catch {} };
@@ -1012,7 +1013,7 @@ const setFill = async (on, keep = fullBefore) => {
   const change = () => {
     $('app').classList.toggle('fill', on);
     $('queue').inert = on;
-    $('visual-fill').title = on ? 'Back (Esc)' : 'Fill the screen (F)';
+    $('visual-fill').dataset.tip = on ? 'Back (Esc)' : 'Fill the screen (F)';
     $('visual-fill').setAttribute('aria-label', on ? 'Back to the player' : 'Fill the screen');
     if (!on) follow(false);
   };
@@ -1046,7 +1047,7 @@ const drawFull = on => {
   $('app').classList.toggle('full', on);
   const text = on ? 'Leave full screen' : 'Full screen';
   $('playing-full').setAttribute('aria-label', text);
-  $('playing-full').title = `${text} (F11)`;
+  $('playing-full').dataset.tip = `${text} (F11)`;
   $('menu-full').textContent = text;
   drawArt();
   if (!on) { fullBefore = false; setFill(false, true); } // ended by the system
@@ -1064,7 +1065,7 @@ $('maximise').onclick = () => frame.toggleMaximize();
 $('close').onclick = () => frame.close();
 const drawLarge = on => {
   $('window').classList.toggle('large', on);
-  $('maximise').title = on ? 'Restore' : 'Maximise';
+  $('maximise').dataset.tip = on ? 'Restore' : 'Maximise';
   $('maximise').setAttribute('aria-label', $('maximise').title);
 };
 
@@ -1469,6 +1470,31 @@ for (const s of document.querySelectorAll('.segments')) {
 $('view').onscroll = () => document.querySelector('header').classList.toggle('over', $('view').scrollTop > 4);
 
 // The browser's own menu has no place here, except where text can be copied.
+
+// ---- Tooltips. The system's own lie above everything, menus too, and some systems keep an old one.
+
+let tipFor = null, tipTimer;
+const tipOff = () => { clearTimeout(tipTimer); $('tip').hidden = true; };
+const showTip = (x, y) => {
+  // What lies behind an open panel has none.
+  if (!tipFor.isConnected || sheets.some(([, s]) => !$(s).hidden && !$(s).contains(tipFor))) return;
+  $('tip').textContent = tipFor.dataset.tip;
+  $('tip').hidden = false;
+  const { offsetWidth: w, offsetHeight: h } = $('tip');
+  $('tip').style.left = `${Math.max(8, Math.min(x - w / 2, innerWidth - w - 8))}px`;
+  $('tip').style.top = `${y + 22 + h < innerHeight ? y + 22 : y - h - 10}px`;
+  tipTimer = setTimeout(tipOff, 5000);
+};
+// It comes when the pointer rests.
+document.addEventListener('pointermove', e => {
+  const on = e.target.closest?.('[data-tip]');
+  if (on && on === tipFor && !$('tip').hidden) return;
+  tipOff();
+  tipFor = on;
+  if (on && !e.buttons && e.pointerType !== 'touch') tipTimer = setTimeout(showTip, 600, e.clientX, e.clientY);
+});
+for (const what of ['pointerdown', 'keydown', 'scroll', 'wheel']) document.addEventListener(what, tipOff, { capture: true, passive: true });
+document.documentElement.addEventListener('pointerleave', tipOff);
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input,#about,#folder')) e.preventDefault(); });
 
 // ---- Keyboard

@@ -48,7 +48,7 @@ scene('The buttons and edges do what they do everywhere', async app => {
   await app.play(); await app.realSize(); await wait(300);
   let w = seenByWindows(app); const edges = w => [w.left, w.right, w.top, w.bottom, w.corner].join();
   await app.is('it can be sized, snapped and minimised', w.canSize && w.canMaximise && w.canMinimise); await app.is('each edge sizes it: ' + edges(w), edges(w) === '10,11,12,15,17'); await app.is('it has no title bar', w.height - w.inside[1] <= 36);
-  await app.click('#maximise'); await app.until('large', () => $('window').classList.contains('large') && $('maximise').title === 'Restore'); await wait(400); w = seenByWindows(app);
+  await app.click('#maximise'); await app.until('large', () => $('window').classList.contains('large') && $('maximise').dataset.tip === 'Restore'); await wait(400); w = seenByWindows(app);
   await app.is('it leaves the taskbar free', w.large && Math.abs(w.inside[0] - w.area[0]) <= 1 && Math.abs(w.inside[1] - w.area[1]) <= 1); await app.is('the very corner closes', () => document.elementFromPoint(innerWidth - 1, 0)?.closest('#close') !== null);
   await app.click('#maximise'); await app.until('small again', () => !$('window').classList.contains('large')); await app.is('then the corner does not close', () => !document.elementFromPoint(innerWidth - 1, 0)?.closest('#close'));
   await app.invoke('full_screen', { on: true }); await app.until('full screen: no buttons, no moving', () => $('app').classList.contains('full') && !$('window').checkVisibility() && one('header').dataset.tauriDragRegion === 'false');

@@ -15,7 +15,7 @@ export const wait = ms => new Promise(r => setTimeout(r, ms));
 const inPage = `
   const $ = id => document.getElementById(id), one = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)];
   const invoke = window.__TAURI__?.core.invoke, status = () => invoke('status');
-  const sleeve = title => all('.sleeve').find(b => b.title.startsWith(title)), songs = () => all('#tracks .track').length;
+  const sleeve = title => all('.sleeve').find(b => b.dataset.tip.startsWith(title)), songs = () => all('#tracks .track').length;
   // The queue in short: "1 2* 3" is Part 1 to 3, with Part 2 playing.
   const queue = () => all('#queue-list .track').map(b => b.querySelector('span:not(.cover)').firstChild.data.slice(5) + (b.ariaCurrent === 'true' ? '*' : '')).join(' ');
   const set = (id, value) => { $(id).value = value; for (const e of ['input', 'change']) $(id).dispatchEvent(new Event(e, { bubbles: true })); };

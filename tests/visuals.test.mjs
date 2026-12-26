@@ -12,7 +12,7 @@ const files = async (app, what, right) => { for (let i = 0; i < 100; i++) { if (
 const begin = async app => { await app.play(); await app.invoke('repeat', { mode: 'one' }); await app.settled(); await app.view(true); };
 const noTooltip = app => app.is('no tooltip over the picture', () => {
   const r = $('playing-cover').getBoundingClientRect();
-  return [...Array(9)].every((_, i) => { for (let e = document.elementFromPoint(r.x + r.width * (.2 + .3 * (i % 3)), r.y + r.height * (.2 + .3 * Math.floor(i / 3))); e; e = e.parentElement) if (e.title) return false; return true; });
+  return [...Array(9)].every((_, i) => { for (let e = document.elementFromPoint(r.x + r.width * (.2 + .3 * (i % 3)), r.y + r.height * (.2 + .3 * Math.floor(i / 3))); e; e = e.parentElement) if (e.title || e.dataset.tip) return false; return true; });
 });
 
 scene('A click on the cover shows a visualizer, and the sound stays bit-perfect', async app => {
