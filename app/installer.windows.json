@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "publisher": "Dima Belitsky",
+    "resources": {
+      "../dist/licenses": "licenses"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

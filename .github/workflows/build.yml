@@ -1,4 +1,5 @@
-# Builds Tonearm for macOS (Apple silicon) and Linux. The results are at the bottom of each run's page.
+# Builds Tonearm for Windows, macOS (Apple silicon) and Linux. The results are at the bottom of each run's page;
+# CLAUDE.md tells how they become a release.
 name: Build
 on:
   push:
@@ -28,10 +29,11 @@ jobs:
       - run: node tools/licenses.mjs dist # goes into the app, which does not compile without it
       - run: cargo test --workspace
       - run: npx --yes @tauri-apps/cli@2 build
+      - run: mkdir out && cp target/release/bundle/dmg/*.dmg out/Tonearm-mac.dmg
       - uses: actions/upload-artifact@v7
         with:
           name: Tonearm for Mac
-          path: target/release/bundle/dmg/*.dmg
+          path: out/*
           if-no-files-found: error
 
   linux:
@@ -60,11 +62,73 @@ jobs:
       - run: node tools/licenses.mjs dist # goes into the app, which does not compile without it
       - run: cargo test --workspace
       - run: npx --yes @tauri-apps/cli@2 build
-      - run: sh tools/flatpak.sh target/release/bundle/deb/*.deb dist/Tonearm.flatpak
+      - run: mkdir out && cp target/release/bundle/deb/*.deb out/Tonearm-linux.deb
+      - run: sh tools/flatpak.sh out/Tonearm-linux.deb out/Tonearm-linux.flatpak
       - uses: actions/upload-artifact@v7
         with:
           name: Tonearm for Linux
-          path: |
-            target/release/bundle/deb/*.deb
-            dist/Tonearm.flatpak
+          path: out/*
+          if-no-files-found: error
+
+  # The sound engine for Windows is made with a compiler that runs on Linux.
+  windows-engine:
+    runs-on: ubuntu-latest
+    container: "debian:13"
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git make gcc gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm pkgconf python3-jinja2
+      - uses: actions/checkout@v7
+      - id: engine
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: libmpv-windows-${{ hashFiles('tools/libmpv.sh', 'tools/mpv/*') }}
+      - name: Build the sound engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: sh tools/libmpv.sh /tmp/libmpv vendor/mpv/windows-x64 windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sound engine for Windows
+          path: vendor/mpv/windows-x64
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    needs: windows-engine
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
+        with:
+          name: Sound engine for Windows
+          path: vendor/mpv/windows-x64
+      - run: node tools/licenses.mjs dist
+      - run: cargo test --workspace
+      - run: npx --yes @tauri-apps/cli@2 build --config app/installer.windows.json
+      - run: cargo build --release -p tonearm-link
+      - name: Collect the installer and the extension for Claude
+        run: |
+          mkdir out
+          cp target/release/bundle/nsis/*-setup.exe out/Tonearm-windows-setup.exe
+          node tools/extension.mjs target/release out
+          mv "out/Tonearm for Claude.mcpb" out/Tonearm-for-Claude-windows.mcpb
+      - name: Install it and start it once
+        run: |
+          Start-Process out/Tonearm-windows-setup.exe /S -Wait
+          $to = "$env:LOCALAPPDATA/Tonearm"
+          foreach ($f in 'tonearm.exe', 'libmpv-2.dll', 'licenses/Tonearm.txt') { if (-not (Test-Path "$to/$f")) { throw "$f was not installed" } }
+          $app = Start-Process "$to/tonearm.exe" -PassThru
+          Start-Sleep 12
+          $app.Refresh()
+          if ($app.HasExited) { throw "It ended with $($app.ExitCode)" }
+          if ($app.MainWindowTitle -ne 'Tonearm') { throw "Its window says '$($app.MainWindowTitle)'" }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tonearm for Windows
+          path: out/*
           if-no-files-found: error

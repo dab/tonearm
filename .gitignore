@@ -5,3 +5,4 @@ node_modules/
 app/gen/
 CLAUDE.local.md
 .claude/settings.local.json
+out/

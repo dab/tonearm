@@ -113,7 +113,18 @@ cargo build --release -p tonearm-link
 node tools/extension.mjs target/release <folder>
 ```
 
-GitHub builds the macOS and Linux apps after each push to `main` (`.github/workflows/build.yml`).
+GitHub builds the apps for all three systems after each push to `main` (`.github/workflows/build.yml`), and installs and starts the one for Windows once. The installer's own settings are in `app/installer.windows.json`.
+
+### A release
+
+Only when the maintainer asks for one. It is made of the very files a passing build produced:
+
+1. Raise `version` in `Cargo.toml` and `app/tauri.conf.json`, correct the README, push, and wait until all jobs pass.
+2. `gh run download <run> -D <empty folder>` fetches the files.
+3. `gh release create v<version> <files> --target <commit of that run> --draft --title "Tonearm <version>" --notes-file <file>`. The notes say what changes for listeners, and what was not tried.
+4. Look at the draft, then `gh release edit v<version> --draft=false`.
+
+Keep the names of the files: `README.md` links to them.
 
 ## Traps
 
