@@ -94,7 +94,7 @@ sh tools/libmpv.sh <work folder> vendor/mpv/linux-x64             # Linux: packa
 sh tools/libmpv.sh <work folder> vendor/mpv/windows-x64 windows   # for Windows, run on Linux or in WSL
 ```
 
-For Windows that is Debian 13 with `gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm git pkgconf python3-jinja2 make gcc`. Any other `libmpv-2.dll` works too, without the equalizer; the tests of the equalizer then fail.
+For Windows that is Debian 13 with `gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm git pkgconf python3-jinja2 make gcc libc6-dev`. Any other `libmpv-2.dll` works too, without the equalizer; the tests of the equalizer then fail.
 
 **2. The app.**
 

@@ -77,7 +77,7 @@ jobs:
     steps:
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git make gcc gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm pkgconf python3-jinja2
+          apt-get install -y --no-install-recommends ca-certificates git make gcc libc6-dev gcc-mingw-w64-ucrt64 g++-mingw-w64-ucrt64 meson ninja-build nasm pkgconf python3-jinja2
       - uses: actions/checkout@v7
       - id: engine
         uses: actions/cache@v6
