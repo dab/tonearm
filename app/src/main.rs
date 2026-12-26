@@ -1163,8 +1163,12 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            let settings = Settings::load(&app.path().app_config_dir()?);
-            let kept = app.path().app_cache_dir()?.join(if cfg!(debug_assertions) { "library.dev" } else { "library" });
+            let (own, cache) = match settings::test_dir() {
+                Some(dir) => (dir.clone(), dir),
+                None => (app.path().app_config_dir()?, app.path().app_cache_dir()?),
+            };
+            let settings = Settings::load(&own);
+            let kept = cache.join(if cfg!(debug_assertions) { "library.dev" } else { "library" });
             let plex = Plex::new(settings.client_id.clone()).map_err(|e| e.to_string())?;
             let engine = Engine::new(
                 &engine_dirs(&handle),
@@ -1186,7 +1190,7 @@ fn main() {
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device), &settings.equalizer(&settings.device))?;
             engine.set_repeat(settings.repeat)?;
-            let tap = Tap::new(engine_dirs(app.handle()), app.path().app_cache_dir()?.join(if cfg!(debug_assertions) { "hearing.dev" } else { "hearing" }));
+            let tap = Tap::new(engine_dirs(app.handle()), cache.join(if cfg!(debug_assertions) { "hearing.dev" } else { "hearing" }));
             app.manage(App {
                 engine,
                 tap,
@@ -1196,7 +1200,7 @@ fn main() {
                 session_token: Mutex::new(None),
                 sign_in: AtomicU64::new(0),
                 pin: Mutex::new(None),
-                own: app.path().app_config_dir()?,
+                own,
                 kept,
                 shelf: Mutex::new(None),
                 opened: AtomicU64::new(0),

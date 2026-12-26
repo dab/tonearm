@@ -23,6 +23,7 @@ Decided already: no Electron, no Plex Pass features, nothing behind a paywall, n
 - `crates/link`: the small MCP program through which AI apps reach a running Tonearm. Its tools are in `src/tools.json`.
 - `app`: the desktop shell. `src/main.rs` has the commands the page calls; `src/ai.rs` answers the link program.
 - `ui`: the page. Plain HTML, CSS and JavaScript, no framework, no build step, no packages.
+- `tests`: plays the page like a listener, in the running app. The tests of the Rust parts are in `crates`.
 - `tools`: scripts for Node and sh. `tools/mpv` is our change to libmpv, `tools/pictures` makes the pictures in `docs`.
 - `vendor/mpv/<system>`: the built libmpv. Not in Git; make it first, see Build.
 
@@ -37,11 +38,14 @@ cargo test -p tonearm-core --test engine an_album   # one test of the engine
 cargo test --workspace                              # what GitHub runs
 cargo clippy --workspace --all-targets
 
+node tests/run.mjs "<name of an unused output>" queue sound   # the page, on Windows; without names all of it, about 5 minutes
+
 node tools/test-server.mjs                          # a stand-in Plex server; MUSIC=1 for something to look at, SILENT=1 for silence
 TONEARM_TEST_SERVER=http://127.0.0.1:32499 cargo run -p tonearm
 ```
 
 - A debug build keeps its own settings and library (`settings.dev.json`, `library.dev`), so it does not disturb an installed Tonearm.
+- `tests/run.mjs` builds the app first. Each scene has its own server, folder and web view, so your settings stay as they are. Windows open and close meanwhile, and one test takes the whole screen. The music is silent, but Pure mode takes the output for itself, so name one that nobody is listening to. When a scene fails, there is a picture in `target/tests`.
 - `TONEARM_LOG=1` prints what mpv says. `TONEARM_DEV=1` makes `tonearm-link` talk to the debug build.
 - `cargo test -p tonearm-core -- --ignored --nocapture hardware` opens **every** sound output exclusively and plays silence. It interrupts whoever is listening on this computer, so ask first.
 - `cargo run --release -p tonearm-core --example check_server` and `--example check_library -- library.json` read a real server on this network. They change nothing and make no sound, but what they write is private: never commit it.
@@ -50,7 +54,7 @@ TONEARM_TEST_SERVER=http://127.0.0.1:32499 cargo run -p tonearm
 ### Before you call something done
 
 - Core or engine: `cargo test -p tonearm-core` passes, and clippy says nothing new.
-- Interface: look at it in the running app, light and dark, wide and at 420 pixels. The tests do not cover the page.
+- Interface: the page tests for what you touched pass (all of them after a change to `app.js` or `style.css` that reaches far), and you have looked at it in the running app, light and dark, wide and at 420 pixels. New behaviour gets a scene in `tests`.
 - Say plainly what you could not try, such as another system or a real DAC.
 
 ## Conventions
@@ -117,4 +121,5 @@ GitHub builds the macOS and Linux apps after each push to `main` (`.github/workf
 - mpv refuses unknown options and values, and we pass that on as an error. Try a new one against the libmpv in `vendor/`, not against what mpv's website says.
 - The visualizers read the song through a second, silent mpv (`tap.rs`). Never put a filter for them into the player's own chain; that would end bit-perfect output.
 - `crates/core/src/headphones.tsv` is made by `tools/headphones.mjs`. Do not edit it by hand.
+- Windows: the web view sometimes ends by itself in its first seconds. The app then makes its window anew, and the page tests play the scene again and say so. Look closer only when it is always the same scene.
 - Windows: a web view that outlives its app keeps port and folder busy. Drive a debug build with `stdio: 'ignore'` and end it when done, as `tools/pictures/make.mjs` does.

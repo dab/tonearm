@@ -1,6 +1,7 @@
 ---
 paths:
   - "ui/**"
+  - "tests/**"
 ---
 
 # The page
@@ -27,3 +28,10 @@ paths:
 - One file each in `ui/visuals`; `ui/visuals/index.js` tells what a frame gets and how to add one. WebGL2 only, no libraries.
 - They follow the music: quiet parts small and dim, lively music faster and stronger in colour. They stay a little calmer than the music, move less when the system asks for that, and rest when paused.
 - Show a few moving sketches and let the maintainer choose before finishing one.
+
+## Tests
+
+- A scene in `tests/*.test.mjs` tells one thing a listener does. `tests/app.mjs` has the helpers: `until` waits for something, `is` is for what must be true now, `click` uses the mouse and waits until nothing covers the place.
+- Functions given to `until`, `is` and `js` run in the page. They see only the helpers in `inPage` and the arguments after them, nothing from the test file.
+- Wait for what the listener would see, not for a time. Break the code once to see the new scene fail.
+- Never play on "System default" in a test: somebody may be listening there. Choose it only while the queue is empty.

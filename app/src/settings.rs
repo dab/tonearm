@@ -92,8 +92,17 @@ impl Settings {
     }
 }
 
+/// The page tests give a development build an empty folder for everything it keeps, so that they
+/// never touch what a developer has there.
+pub fn test_dir() -> Option<PathBuf> {
+    if cfg!(debug_assertions) { std::env::var_os("TONEARM_TEST_DIR").map(Into::into) } else { None }
+}
+
 /// Development builds keep their own sign-in, so testing never touches the real one.
 fn entry() -> Result<keyring::Entry, keyring::Error> {
+    if test_dir().is_some() {
+        return Err(keyring::Error::NoEntry);
+    }
     let service = if cfg!(debug_assertions) {
         "app.tonearm.player.dev"
     } else {

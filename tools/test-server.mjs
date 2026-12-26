@@ -1,5 +1,5 @@
 // A stand-in for a Plex server, for development: made-up albums with quiet
-// generated tones. Usage: node tools/test-server.mjs [port]
+// generated tones. Usage: node tools/test-server.mjs [port, 0 for a free one]
 import http from 'node:http';
 
 const TOKEN = 'test-token';
@@ -37,11 +37,19 @@ const music = (t, n) => {
   const lead = [4, 5, 6, 8, 6, 5, 9, 8][eighth % 8] * root * 2, chord = (tone(root * 4) + tone(root * 5) + tone(root * 6)) / 3;
   return .45 * kick + .2 * tone(root) + .1 * tone(root * 2) + .1 * chord + .12 * tone(lead) * Math.exp(-half * 3) + .05 * tone(lead * 3) * Math.exp(-half * 5) + .06 * (Math.random() * 2 - 1) * Math.exp(-((t * 4 + .5) % 1) * 14);
 };
+// Making one takes a while, and players ask for the same song many times, so the last ones are kept.
+const made = new Map();
 const wav = (a, n) => {
+  const name = `${a}/${n}`;
+  if (!made.has(name)) { if (made.size > 30) made.delete(made.keys().next().value); made.set(name, make(a, n)); }
+  return made.get(name);
+};
+const make = (a, n) => {
   const [rate, bits] = formats[a % 3], B = bits / 8, frames = rate * 8, size = frames * 2 * B, b = Buffer.alloc(44 + size);
   b.write('RIFF', 0); b.writeUInt32LE(36 + size, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
   b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2 * B, 28); b.writeUInt16LE(2 * B, 32); b.writeUInt16LE(bits, 34); b.write('data', 36); b.writeUInt32LE(size, 40);
-  const peak = process.env.SILENT ? 0 : 0.01 * 2 ** (bits - 1);
+  if (process.env.SILENT) return b;
+  const peak = 0.01 * 2 ** (bits - 1);
   for (let i = 0; i < frames; i++) {
     const v = Math.round(process.env.MUSIC ? 0.6 * 2 ** (bits - 1) * music(i / rate, n) : peak * Math.sin(2 * Math.PI * 110 * n * i / rate));
     b.writeIntLE(v, 44 + i * 2 * B, B); b.writeIntLE(v, 44 + i * 2 * B + B, B);
@@ -102,4 +110,4 @@ http.createServer((q, r) => {
     return r.end(b.subarray(s, e + 1));
   }
   r.statusCode = 404; r.end();
-}).listen(+process.argv[2] || 32499, '127.0.0.1', function () { console.log('http://127.0.0.1:' + this.address().port); });
+}).listen(+(process.argv[2] ?? 32499), '127.0.0.1', function () { console.log('http://127.0.0.1:' + this.address().port); });
