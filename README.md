@@ -20,8 +20,8 @@
   <img src="docs/library-dark.webp" alt="The library: a wall of album covers, with the player below">
 </picture>
 
-- **Library.** Search as you type; sort by artist, title or year; filter by genre, decade and sound quality. If you own an album in several qualities, you see it once and the best version plays.
-- **Queue.** Play next, add to the end, drag to reorder, undo. It is still there after a restart, paused where you left it.
+- **Library.** Search as you type; sort by artist, title or year; filter by genre, decade and sound quality. If you own an album in several qualities, you see it once and the best version plays. Cannot decide? **Random album** opens one for you, from what the filters show.
+- **Queue.** Play next, add to the end, drag to reorder, undo. It is still there after a restart, paused where you left it. Right-click a song, here or in any list, to go to its artist or album.
 - **Playlists.** Make, rename, reorder and delete them. They are stored on your Plex server, so your other Plex apps have them too.
 - **Gapless.** Live albums and long mixes play without a break between songs of the same format.
 - **Light and dark.** It follows your system, with six accent colours to choose from.

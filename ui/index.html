@@ -52,7 +52,7 @@
   <main id="view">
     <section id="albums">
       <h1 id="artist-name" tabindex="-1" hidden></h1>
-      <div id="summary"><span id="count" role="status"></span><span id="chips"></span><span id="reading" class="soft" hidden></span></div>
+      <div id="summary"><span id="count" role="status"></span><button id="random" class="second" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.500" y="4.500" width="15" height="15" rx="3.500"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/></svg><span id="random-text"></span></button><span id="chips"></span><span id="reading" class="soft" hidden></span></div>
       <div id="people" hidden></div>
       <div id="songs" hidden><h2>Songs</h2><ol id="song-list"></ol><button id="more-songs" class="quiet" hidden></button></div>
       <h2 id="albums-title" hidden>Albums</h2>
@@ -91,8 +91,9 @@
     </aside>
   </section>
 
-  <div id="adding" class="sheet" role="dialog" aria-label="Add to" hidden>
+  <div id="adding" class="sheet" role="dialog" aria-label="Options" hidden>
     <button id="add-next">Play next</button><button id="add-last">Add to queue</button><button id="add-playlist">Add to playlist…</button>
+    <hr id="go-line"><button id="go-artist">Go to artist</button><button id="go-album">Go to album</button>
   </div>
 
   <div id="visuals" class="sheet" role="menu" aria-label="Visualizer" hidden></div>

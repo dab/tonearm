@@ -1,6 +1,15 @@
 // Finding music: search, artists, filters, versions, and a server that changes or goes away.
 import { scene } from './app.mjs';
 
+// Opens the menu of a row with the right button and tells what it offers.
+const menu = async (app, selector, nth = 0) => {
+  await app.click(selector, nth, 'right'); await app.until('the menu', () => !$('adding').hidden); await app.settled();
+  return app.js(() => all('#adding button').filter(b => b.checkVisibility()).map(b => b.textContent).join());
+};
+const adds = 'Play next,Add to queue,Add to playlist…';
+const album = (app, title) => app.until('the album ' + title, t => $('playing').hidden && !$('album').hidden && $('album-title').textContent === t && songs() === 5, title);
+const artist = (app, name) => app.until('the artist ' + name, n => $('playing').hidden && !$('albums').hidden && $('artist-name').textContent === n && all('.sleeve').length > 5, name);
+
 scene('Albums can be seen before their songs are read', async app => {
   await app.until('albums are there, filters by sound not yet', () => all('.sleeve').length > 60 && $('quality').disabled);
   // Two versions of Lantern are one album here, so 63 on the server are 62.
@@ -50,6 +59,52 @@ scene('Of two versions the better one comes first', async app => {
   await app.click('#versions .device', 1); await app.until('the other one opens', () => $('album-facts').textContent.includes('16-bit 44.1'));
   await app.click('#album-artist'); await app.until('its artist', () => $('artist-name').textContent === 'The Low Tides');
   await app.key('Escape'); await app.until('Esc goes back', () => !$('album').hidden);
+});
+
+scene('A right click leads to the artist and the album, from every list', async app => {
+  await app.until('songs are read', () => !$('quality').disabled);
+  await app.is('from a cover', await menu(app, '.sleeve[title^="Slow Rivers –"]') === adds + ',Go to artist'); await app.click('#go-artist'); await artist(app, 'Marsh & Vale');
+  await app.is('nothing leads to where you are', await menu(app, '.sleeve') === adds); await app.key('Escape');
+  await app.click('[data-tab=albums]'); await app.open('Slow Rivers');
+  await app.is('from an album', await menu(app, '#tracks .track') === adds + ',Go to artist'); await app.key('Escape');
+  await menu(app, '#tracks .track', 3); await app.click('#go-artist'); await artist(app, 'Nine Lamps');
+  await app.click('#back'); await album(app, 'Slow Rivers');
+  await menu(app, '#tracks .track', 4); await app.click('#go-artist'); await artist(app, 'Marsh & Vale'); // the guest has no page
+  await app.type('search', 'part 3 lantern'); await app.until('songs are found', () => all('#song-list .track').length > 0);
+  await app.is('from a search', await menu(app, '#song-list .track') === adds + ',Go to artist,Go to album'); await app.click('#go-album');
+  await app.until('its album', () => !$('album').hidden && $('album-title').textContent.startsWith('Lantern') && songs() === 5);
+  await app.click('[data-tab=playlists]'); await app.is('a playlist has no artist', await menu(app, '.sleeve') === adds); await app.key('Escape');
+  await app.click('.sleeve'); await app.until('it opens', () => songs() === 3);
+  await menu(app, '#tracks .track', 2); await app.click('#go-album'); await album(app, 'Paper Moon');
+  await app.click('#back'); await app.until('back to the playlist', () => $('album-title').textContent === 'Sunday Slow' && songs() === 3);
+});
+
+scene('The queue leads to the artist and the album, and the music goes on', async app => {
+  await app.play('Slow Rivers'); await app.invoke('repeat', { mode: 'one' }); await app.view(true);
+  await app.is('all the ways', await menu(app, '#queue-list .track', 3) === 'Add to playlist…,Go to artist,Go to album');
+  await app.key('ArrowDown'); await app.key('ArrowDown'); await app.is('the arrow keys go through it', () => document.activeElement === $('go-album'));
+  await app.key('ArrowDown'); await app.key('ArrowDown'); await app.key('Enter'); await artist(app, 'Nine Lamps');
+  await app.view(true); await menu(app, '#queue-list .track', 1); await app.click('#go-album'); await album(app, 'Slow Rivers');
+  await app.view(true); await menu(app, '#queue-list .track', 1); await app.click('#go-album'); await album(app, 'Slow Rivers'); // already there
+  await app.click('#back'); await artist(app, 'Nine Lamps');
+  await app.is('the queue is as it was', async () => queue() === '1* 2 3 4 5' && (await status()).playing);
+});
+
+scene('A random album or artist opens, and none twice before all had their turn', async app => {
+  await app.until('songs are read', () => !$('quality').disabled);
+  await app.is('on the albums', () => $('random').checkVisibility() && $('random').textContent === 'Random album');
+  await app.js(() => { set('genre', 'Jazz'); set('decade', '1980'); }); const few = await app.until('a few albums', () => { const l = all('.sleeve b').map(b => b.textContent); return l.length > 1 && l.length < 13 && l; });
+  const met = [];
+  for (const _ of few) { await app.click('#random'); met.push(await app.until('an album', () => !$('album').hidden && songs() === 5 && $('album-title').textContent)); await app.click('#back'); await app.until('back, still filtered', () => !$('albums').hidden && all('.chip').length === 2); }
+  await app.is('each of the filtered ones once', met.sort().join() === few.sort().join());
+  await app.click('#random'); await app.until('then it begins anew', () => !$('album').hidden && songs() === 5);
+  await app.is('nothing plays or waits by itself', async () => queue() === '' && !(await status()).playing);
+  await app.click('[data-tab=artists]'); await app.until('on the artists', () => all('.person').length === 6 && $('random').textContent === 'Random artist');
+  const names = new Set();
+  for (let i = 0; i < 6; i++) { await app.click('#random'); names.add(await app.until('an artist', () => $('random').hidden && !$('artist-name').hidden && $('artist-name').textContent)); await app.click('#back'); await app.until('back', () => all('.person').length === 6); }
+  await app.is('all six', names.size === 6);
+  await app.click('[data-tab=playlists]'); await app.until('not for playlists', () => all('.sleeve').length === 2 && $('random').hidden);
+  await app.click('[data-tab=albums]'); await app.type('search', 'harbour'); await app.until('nor in a search', () => !$('albums-title').hidden && $('random').hidden);
 });
 
 scene('A change on the server arrives, and the next start needs no waiting', async app => {

@@ -20,13 +20,15 @@ const playlists = [{ id: '501', title: 'Sunday Slow', about: 'Quiet things for a
 const songsOf = uri => uri.split('/').pop().split(',').map(id => [Math.floor((id - 10000) / 100), id % 100]);
 const listed = p => ({ ratingKey: p.id, title: p.title, summary: p.about ?? '', smart: !!p.smart, leafCount: p.songs.length, duration: 8000 * p.songs.length, composite: `/playlists/${p.id}/composite/1` });
 const formats = [[44100, 16], [96000, 24], [48000, 24]];
+// Songs by somebody else than the album: one by an artist of the library, one by nobody it knows.
+const guests = { '2/4': 'Nine Lamps', '2/5': 'Marsh & Vale feat. Somebody' };
 const track = (a, n, detail) => {
   const damaged = a === 62 && n > 3;
   const [rate, bits] = formats[a % 3], album = albums[a];
   return {
     ratingKey: String(10000 + a * 100 + n), title: `Part ${n}`, index: n, parentIndex: 1, duration: damaged ? undefined : 8000,
     parentRatingKey: album.ratingKey,
-    parentTitle: album.title, grandparentTitle: album.parentTitle, thumb: album.thumb,
+    parentTitle: album.title, grandparentTitle: album.parentTitle, originalTitle: guests[`${a}/${n}`], thumb: album.thumb,
     Media: [{ audioCodec: damaged ? undefined : 'pcm', Part: [{ file: `/music/Shop/${album.title === '[Unknown Album]' ? 'Blue Cellar Tapes' : album.title}/CD 1/${n}.wav`, size: rate * bits, key: `/library/parts/${a}/${n}/file.wav`, ...(detail && { Stream: [{ streamType: 2, bitDepth: bits, samplingRate: rate }] }) }] }],
   };
 };

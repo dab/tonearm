@@ -317,7 +317,7 @@ const sleeve = a => {
   const b = make('button', { className: 'sleeve', title: `${a.title} – ${a.artist}` },
     cover(art(a.art, 360)), make('b', { textContent: a.title }), make('small', { textContent: place.artist ? a.year ?? '' : a.artist }));
   b.onclick = () => enter({ album: a });
-  b.oncontextmenu = e => menuAt(e, { name: a.title, list: () => call('tracks', { album: a.id }) });
+  b.oncontextmenu = e => menuAt(e, { name: a.title, list: () => call('tracks', { album: a.id }), from: a });
   return b;
 };
 const person = p => {
@@ -326,7 +326,25 @@ const person = p => {
   b.onclick = () => openArtist(p);
   return b;
 };
-const openArtist = p => { $('search').value = ''; enter({ artist: p, album: null, playlist: null }); $('artist-name').focus({ preventScroll: true }); };
+const inArtist = p => place.artist?.id === p.id && !place.album && !place.playlist;
+const openArtist = p => { if (inArtist(p)) return; $('search').value = ''; enter({ artist: p, album: null, playlist: null }); $('artist-name').focus({ preventScroll: true }); };
+const openAlbum = a => { if (place.album?.id !== a.id) enter({ album: a }); };
+// Where a song comes from. On a compilation its own artist counts, if there is a page for them.
+const albumOf = t => byId.get(t.album_id);
+const artistOf = x => {
+  const a = albumOf(x) ?? x, by = plain(x.artist);
+  return (by !== plain(a.artist) && artists.find(p => p.key === by)) || artists.find(p => p.id === a.artist_id);
+};
+
+// Opens one of those on the shelf, and none twice before all had their turn.
+const had = new Set();
+$('random').onclick = () => {
+  let left = shown.filter(x => !had.has(x.id));
+  if (!left.length) { for (const x of shown) had.delete(x.id); left = shown; }
+  const x = left[Math.floor(Math.random() * left.length)];
+  had.add(x.id);
+  card === person ? openArtist(x) : openAlbum(x);
+};
 
 const draw = (least = 0) => {
   stale = false;
@@ -350,6 +368,8 @@ const draw = (least = 0) => {
   const plainList = !!artist || people || lists; // nothing to filter
   $('filter-button').hidden = plainList;
   $('count').textContent = shown.length && !searching ? count(shown.length, people ? 'artist' : lists ? 'playlist' : 'album') : '';
+  $('random').hidden = searching || !!artist || lists || shown.length < 2;
+  $('random-text').textContent = people ? 'Random artist' : 'Random album';
   const names = { genre: v => v === none ? 'No genre' : v, decade: v => v === none ? 'No year' : v + 's', quality: v => $('quality').querySelector(`[value=${v}]`).text.split(',')[0], tidy: v => tidy[v][0] };
   const active = plainList ? [] : Object.keys(filter).filter(id => filter[id]);
   $('filter-button').classList.toggle('on', active.length > 0);
@@ -394,7 +414,7 @@ const drawSongs = async (text, limit) => {
       make('span', {}, t.title, make('small', { textContent: `${t.artist} – ${byId.get(t.album_id)?.title ?? t.album}` })), make('span', { textContent: clock(t.seconds) }));
     b.dataset.id = t.id;
     b.onclick = async () => { try { await playFrom(await call('tracks', { album: t.album_id }), index); } catch {} };
-    return make('li', { oncontextmenu: e => menuAt(e, { name: t.title, list: [t] }) }, b, adder(t));
+    return make('li', { oncontextmenu: e => menuAt(e, { name: t.title, list: [t], from: t }) }, b, adder(t));
   }));
   $('more-songs').hidden = songs.length >= Math.min(total, 200);
   $('more-songs').textContent = total > 200 ? 'Show the first 200 songs' : `Show all ${total} songs`;
@@ -459,7 +479,7 @@ const showAlbum = async (a, scroll = 0) => {
       make('span', { textContent: clock(t.seconds) }));
     b.dataset.id = t.id;
     b.onclick = () => playFrom(tracks, i);
-    const row = [make('li', { oncontextmenu: e => menuAt(e, { name: t.title, list: [t] }) }, b, adder(t))];
+    const row = [make('li', { oncontextmenu: e => menuAt(e, { name: t.title, list: [t], from: t }) }, b, adder(t))];
     if (discs && t.disc !== disc) { disc = t.disc; row.unshift(make('li', { className: 'disc-name', textContent: `Disc ${disc}` })); }
     return row;
   }));
@@ -506,6 +526,7 @@ const setQueue = async view => {
     const x = iconButton('extra remove', 'M6 6l12 12M18 6L6 18', 'Remove from queue', `Remove ${t.title} from the queue`);
     x.onclick = () => removeFromQueue(i);
     const row = make('li', { title: t.title }, b, grip, x);
+    row.oncontextmenu = e => menuAt(e, { name: t.title, list: [t], from: t, queued: true });
     row.onkeydown = e => { if (e.key === 'Delete') removeFromQueue(i); };
     return row;
   }));
@@ -646,7 +667,7 @@ const showPlaylist = async (p, scroll = 0) => {
     b.dataset.id = t.id;
     b.onclick = () => playFrom(tracks, i);
     const row = make('li', {}, b, adder(t));
-    row.oncontextmenu = e => menuAt(e, { name: t.title, list: [t] });
+    row.oncontextmenu = e => menuAt(e, { name: t.title, list: [t], from: t });
     if (!p.smart && spot) {
       row.prepend(gripFor($('tracks'), $('view'), i, t.title, async (from, to) => {
         const others = list.filter((_, n) => n !== from); // after which place it goes now
@@ -777,6 +798,7 @@ $('new-playlist').onsubmit = e => {
 };
 
 // The small menu behind every + and right click: play next, play last, or a playlist.
+// A right click also offers the way to the artist and the album, unless that is where you are.
 let adds = null;
 const openAt = (sheet, x, top, bottom) => {
   closeSheets();
@@ -788,10 +810,24 @@ const openAt = (sheet, x, top, bottom) => {
   sheet.style.transformOrigin = `${x + width > innerWidth - 8 ? 'right' : 'left'} ${below ? 'top' : 'bottom'}`;
 };
 const addMenu = (x, top, bottom, target) => {
+  const { from, queued } = target, artist = from && artistOf(from), its = from && albumOf(from);
+  $('add-next').hidden = $('add-last').hidden = !!queued;
+  $('go-artist').hidden = !artist || (!opened && inArtist(artist));
+  $('go-album').hidden = !its || (!opened && place.album?.id === its.id);
+  $('go-line').hidden = $('go-artist').hidden && $('go-album').hidden;
+  $('go-artist').onclick = () => go(() => openArtist(artist));
+  $('go-album').onclick = () => go(() => openAlbum(its));
   openAt($('adding'), x, top, bottom);
   adds = target;
-  $('add-next').focus({ preventScroll: true });
+  inMenu($('adding'))[0].focus({ preventScroll: true });
 };
+const go = there => { closeSheets(); opened ? showPlaying(false, there) : there(); };
+const inMenu = menu => [...menu.querySelectorAll('button:not([hidden])')];
+const walk = e => {
+  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = inMenu(e.currentTarget);
+  if (by) { e.preventDefault(); e.stopPropagation(); all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus(); }
+};
+$('adding').onkeydown = $('visuals').onkeydown = walk;
 const menuBelow = (button, target) => { const at = button.getBoundingClientRect(); addMenu(at.left, at.top, at.bottom, target); };
 const menuAt = (e, target) => { e.preventDefault(); addMenu(e.clientX, e.clientY, e.clientY, target); };
 // What the menu was opened for; an album on the shelf reads its songs only now.
@@ -891,13 +927,13 @@ $('seek').onpointerleave = () => $('seek-tip').hidden = true;
 
 const drawPlaying = t => {
   $('playing-title').textContent = t?.title ?? 'Nothing playing';
-  const by = t && artists.find(p => p.name === t.artist), from = t && byId.get(t.album_id);
+  const by = t && artistOf(t), from = t && albumOf(t);
   $('playing-artist').textContent = t?.artist ?? '';
   $('playing-artist').disabled = !by;
-  $('playing-artist').onclick = () => showPlaying(false, () => openArtist(by));
+  $('playing-artist').onclick = () => go(() => openArtist(by));
   $('playing-album').textContent = [t?.album || from?.title, from?.year].filter(Boolean).join(' · ');
   $('playing-album').disabled = !from;
-  $('playing-album').onclick = () => showPlaying(false, () => { if (album?.id !== from.id) enter({ album: from }); });
+  $('playing-album').onclick = () => go(() => openAlbum(from));
   drawArt();
   if (t) wake(4000); // on a filled screen a new song shows itself for a moment
   drawVisual();
@@ -1097,10 +1133,6 @@ const visualMenu = async (x, top, bottom) => {
   openAt($('visuals'), x, top, bottom);
   $('visual-choose').setAttribute('aria-expanded', true);
   $('visuals').querySelector('[aria-checked=true]').focus({ preventScroll: true });
-};
-$('visuals').onkeydown = e => {
-  const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...$('visuals').children];
-  if (by) { e.preventDefault(); e.stopPropagation(); all[(all.indexOf(document.activeElement) + by + all.length) % all.length].focus(); }
 };
 $('playing-cover').oncontextmenu = e => { e.preventDefault(); if (queue.length) visualMenu(e.clientX, e.clientY, e.clientY); };
 $('visual-choose').onclick = () => { const r = $('visual-choose').getBoundingClientRect(); $('visuals').hidden ? visualMenu(r.left, r.top, r.bottom) : closeSheets(); };
