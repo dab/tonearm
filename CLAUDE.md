@@ -35,7 +35,7 @@ Each source file begins with a comment that says what it is for. Read that first
 cargo test -p tonearm-core                          # seconds, once built; needs libmpv in vendor/
 cargo test -p tonearm-core eq::                     # one part
 cargo test -p tonearm-core --test engine an_album   # one test of the engine
-cargo test --workspace                              # what GitHub runs
+cargo test --workspace                              # what GitHub runs; on macOS and Linux after `node tools/licenses.mjs dist`
 cargo clippy --workspace --all-targets
 
 node tests/run.mjs "<name of an unused output>" queue sound   # the page, on Windows; without names all of it, about 5 minutes
