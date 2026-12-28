@@ -56,25 +56,32 @@ Type the name of your headphones and pick them: there are about 6,000 presets fr
 
 Click the cover to turn it into a visualizer, and right-click to choose one: Magnet, Flow, Lathe, or Horizon, above. They follow the music, and take their colours from the cover. The sound stays bit-perfect.
 
+Classic, Silk and Mirror are in the spirit of the visualizers of the nineties: the wave of the music draws a shape, and all that was drawn before streams away from it. Shapes, streams and colours change where a bar begins. Classic has strong colours of its own. Silk and Mirror use those of the cover, one with light and shadow like cloth, the other folded like a kaleidoscope.
+
+Drift shows your own photos instead. Choose a folder with JPEG, PNG or WebP files. It is a calm slideshow: one photo at a time, as large as the picture, while the view slowly moves closer, away or along it. Every photo stays for at least eight seconds, and then the next one comes softly where the music changes, or where a bar begins. Nothing else moves with the music. Photos are only read, and stay on your computer.
+
 <img src="docs/playing.webp" width="49%" alt="Now Playing: the cover, with the queue beside it"> <img src="docs/magnet.webp" width="49%" alt="The same view with the visualizer Magnet in the place of the cover">
 
 ### Ask an AI for music, if you want to
 
-Tell Claude "a calm hour of jazz, then something livelier", and it fills your queue from the albums you own. This is **off** until you switch it on in the menu.
+Tell Claude "a calm hour of jazz, then something livelier", and it fills your queue from the albums you own, or makes a playlist of them. This is **off** until you switch it on in the menu.
 
-- It can search your library, see what is playing, and add to the queue, or replace it when you ask for that. Every change can be undone.
+- It can search your library, see what is playing, and add to the queue, or replace it when you ask for that. It can also make a new playlist. Every change is shown to you and can be undone.
 - It sees the names of songs, albums and artists. It never sees your server's address, your sign-in or where files are.
-- It cannot change the volume, the output or your playlists.
+- It cannot change the volume, the output, or the playlists you have.
 
 ## Get it
 
-| System | How to get it | State |
+| System | Download | State |
 | --- | --- | --- |
-| **Windows** 11 | [Build it yourself](CLAUDE.md#build) | Made and used on it |
-| **Linux**, Steam Deck | Newest [build on GitHub](../../actions/workflows/build.yml), under *Artifacts* (sign in to GitHub first), or build it | Starts, and its automatic tests pass. Not tried on a real Steam Deck |
-| **macOS** 13 or later, Apple silicon | Same page as Linux | Built automatically. Not tried on a real Mac |
+| **Windows** 11 | [Installer](../../releases/latest/download/Tonearm-windows-setup.exe) | Made and used on it |
+| **Linux**, Steam Deck | [Flatpak](../../releases/latest/download/Tonearm-linux.flatpak), or [.deb](../../releases/latest/download/Tonearm-linux.deb) for Debian and Ubuntu | Its automatic tests pass. Not tried on a real Steam Deck |
+| **macOS** 13 or later, Apple silicon | [Disk image](../../releases/latest/download/Tonearm-mac.dmg) | Its automatic tests pass. Not tried on a real Mac |
 
-- **Linux.** Open `Tonearm.flatpak` with your software centre, or run `flatpak install Tonearm.flatpak`. On a Steam Deck, do this in Desktop Mode. For Debian and Ubuntu there is also a `.deb`.
+What is new in each version is on the page of [releases](../../releases).
+
+- **Windows.** The installer is not signed, so Windows may warn you the first time. Choose **More info**, then **Run anyway**.
+- **Linux.** Open the Flatpak with your software centre, or run `flatpak install Tonearm-linux.flatpak`. On a Steam Deck, do this in Desktop Mode.
 - **macOS.** The app is not signed by a registered developer, so the Mac stops it the first time. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 ## Start
@@ -88,7 +95,7 @@ Tell Claude "a calm hour of jazz, then something livelier", and it fills your qu
 ### Connect Claude
 
 1. In Tonearm, open the menu and switch on **Let AI apps use Tonearm**.
-2. [Build the extension](CLAUDE.md#build), `Tonearm for Claude.mcpb`.
+2. On Windows, download the [extension](../../releases/latest/download/Tonearm-for-Claude-windows.mcpb). On other systems, [build it](CLAUDE.md#build).
 3. In the [Claude desktop app](https://claude.com/download), go to **Settings > Extensions** and install that file.
 
 Other AI apps that speak MCP can start the program `tonearm-link` themselves.
@@ -114,7 +121,7 @@ Other AI apps that speak MCP can start the program `tonearm-link` themselves.
 
 **The label says *Volume applied*.** Click it, then choose **Set volume to 100%**. Careful: turn down your amplifier first.
 
-**What does it change on my server?** Only playlists, and only when you do it. It never touches your files.
+**What does it change on my server?** Only playlists, and only when you do it or ask an AI for a new one. It never touches your files.
 
 **What does it send, and where?** It talks to your server, and to plex.tv to sign you in and find your servers. There is no tracking. On Windows, macOS and most Linux systems your sign-in is kept in the system's own password store; signing out deletes the copy of your library.
 
