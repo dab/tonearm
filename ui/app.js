@@ -792,6 +792,12 @@ const done = (name, title, id) => {
   stale = true;
   if (place.tab === 'playlists') place.playlist?.id === id ? playlistChanged(place.playlist) : loadPlaylists();
 };
+// An AI app made a new playlist. Undo takes away that one and no other.
+const madePlaylist = ({ id, text }) => {
+  const draw = () => { stale = true; if (place.tab === 'playlists') place.playlist?.id === id ? goTo('playlists') : loadPlaylists(); };
+  draw();
+  say(text, async () => { try { await call('delete_playlist', { id }); } catch { return; } draw(); });
+};
 $('new-playlist').onsubmit = e => {
   e.preventDefault();
   const title = $('new-name').value.trim(), { name, songs } = adding;
@@ -999,29 +1005,96 @@ const drawArt = () => setArt($('playing-art'), art(queue[status.index]?.art, ful
 
 let full = false, filling = false, fullBefore = false, awake = 0, lock = null;
 const setFull = on => run('full_screen', { on });
-const setFill = async (on, keep = fullBefore) => {
+let filled = Promise.resolve(); // the changes, one after the other
+const setFill = (on, keep = fullBefore) => {
   if (on === filling || (on && !queue.length)) return;
   if (on) {
     if ($('playing').hidden) showPlaying(true, null, false);
-    filling = true;
     fullBefore = full;
-    if (!full) await setFull(true);
-    if (!filling) return; // changed one's mind meanwhile
   }
-  closeSheets();
   filling = on;
-  const change = () => {
-    $('app').classList.toggle('fill', on);
-    $('queue').inert = on;
-    $('visual-fill').dataset.tip = on ? 'Back (Esc)' : 'Fill the screen (F)';
-    $('visual-fill').setAttribute('aria-label', on ? 'Back to the player' : 'Fill the screen');
-    if (!on) follow(false);
-  };
-  await morph(change);
-  wake();
-  keepLit();
-  if (!on && !keep && !filling) setFull(false);
+  closeSheets();
+  return filled = filled.then(async () => {
+    if ($('app').classList.contains('fill') === on) return; // changed one's mind meanwhile
+    const change = () => {
+      $('app').classList.toggle('fill', on);
+      $('queue').inert = on;
+      $('visual-fill').dataset.tip = on ? 'Back (Esc)' : 'Fill the screen (F)';
+      $('visual-fill').setAttribute('aria-label', on ? 'Back to the player' : 'Fill the screen');
+      if (!on) follow(false);
+    };
+    const leave = !on && !keep && full;
+    if ($('app').classList.contains('drawing')) await grow(on, change, leave);
+    else {
+      if (on && !full) await sized(true);
+      await morph(change);
+      if (leave) await sized(false);
+    }
+    wake();
+    keepLit();
+  }).catch(console.error);
 };
+/** Gives the window the whole screen, or takes it back, and waits until it has its new size. `at` is called with each size on the way. */
+const sized = async (on, at) => {
+  const before = innerWidth * innerHeight, moved = () => at?.();
+  addEventListener('resize', moved);
+  await setFull(on);
+  // Some systems take a while, and some do it in steps.
+  for (let last = 0, same = 0, i = 0; i < 90 && same < 3; i++) { await frameDrawn(); const now = innerWidth * innerHeight; same = now === last && (now !== before || i > 25) ? same + 1 : 0; last = now; }
+  removeEventListener('resize', moved);
+};
+const frameDrawn = () => new Promise(r => { const t = setTimeout(r, 100); requestAnimationFrame(() => { clearTimeout(t); r(); }); }); // hidden windows draw no frames
+// The picture stays where it is while all around it goes dark. Then the window changes, which nobody sees, and the
+// picture itself grows from its place to the edges, or goes back to it. It is never stretched: more of it comes in sight.
+let home = null; // where on the screen it was before
+const grow = async (on, change, leave) => {
+  const app = $('app').classList, cover = $('playing-cover'), box = () => { const { x, y, width, height } = cover.getBoundingClientRect(); return { x, y, width, height }; };
+  const calm = still.matches, all = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight });
+  const put = b => { Object.assign(cover.style, b ? { position: 'fixed', inset: 'auto', left: b.x + 'px', top: b.y + 'px', width: b.width + 'px', height: b.height + 'px' } : { position: '', inset: '', left: '', top: '', width: '', height: '' }); };
+  // From or to the small place `b`, seen from the whole screen.
+  const travel = async b => {
+    const w = all(), k = b.height / w.height, side = Math.max(0, (w.width - b.width / k) / 2), round = 14 / k;
+    const small = { transform: `translate(${b.x + b.width / 2 - w.width / 2}px,${b.y + b.height / 2 - w.height / 2}px) scale(${k})`, clipPath: `inset(0 ${side}px round ${round}px)` }, large = { transform: 'none', clipPath: 'inset(0 0px round 0px)' };
+    if (calm) return;
+    // The first pictures of a new size take longest, so they are drawn before anything moves.
+    Object.assign(cover.style, on ? small : { transform: 'translateZ(0)', clipPath: 'inset(0 .02px round .02px)' });
+    if (on) stage?.room(b.width / b.height, 0);
+    await frameDrawn(); await frameDrawn(); stage?.done();
+    await steady();
+    const time = 520;
+    stage?.room(on ? undefined : b.width / b.height, time / 1000);
+    const a = cover.animate(on ? [small, large] : [large, small], { duration: time, easing: on ? 'cubic-bezier(.35,0,.15,1)' : 'cubic-bezier(.5,0,.15,1)', fill: 'forwards' });
+    Object.assign(cover.style, { transform: '', clipPath: '' });
+    await Promise.race([a.finished, new Promise(r => setTimeout(r, time + 300))]).catch(() => {});
+    return a;
+  };
+  const onScreen = b => ({ ...b, x: b.x + screenX, y: b.y + screenY }), inWindow = b => ({ ...b, x: b.x - screenX, y: b.y - screenY });
+  app.add('shifting');
+  try {
+    if (on) {
+      const place = box();
+      home = full ? null : onScreen(place);
+      await rest(calm ? 60 : 110); // until it is dark
+      put(place);
+      if (!full) await sized(true, () => put(inWindow(home)));
+      const from = home ? inWindow(home) : place;
+      put(null); change();
+      const a = await travel(from); a?.cancel();
+    } else {
+      // Where it will be: as it would lie now, or where it was in the window.
+      app.remove('fill'); const here = box(); app.add('fill');
+      const to = leave ? home ? inWindow(home) : { ...here, x: (innerWidth - here.width) / 2 } : here, a = await travel(to);
+      const back = () => { a?.cancel(); put(leave && home ? inWindow(home) : null); };
+      app.remove('fill'); back(); change();
+      if (leave) await sized(false, back);
+      put(null);
+      await frameDrawn();
+    }
+  } finally { put(null); Object.assign(cover.style, { transform: '', clipPath: '' }); stage?.room(undefined, 0); app.remove('shifting'); }
+};
+/** Waits until the page draws evenly again, but not for long. */
+const steady = async () => { for (let i = 0, good = 0, last = performance.now(); i < 30 && good < 2; i++) { await frameDrawn(); const now = performance.now(); good = now - last < 24 ? good + 1 : 0; last = now; } };
+const rest = ms => new Promise(r => setTimeout(r, ms));
 // The bar and the pointer go when nothing moves, and come back at once.
 const wake = (ms = 2600) => {
   $('app').classList.add('awake');
@@ -1072,11 +1145,23 @@ const drawLarge = on => {
 // ---- Visualizers: in the place of the cover, chosen as in Plexamp
 
 let kinds = null, stage = null, coloured = null; // loaded when first needed
+let pictures; // the listener's photos for one of them: undefined before we asked, null without a folder
 let visual = { on: localStorage.visualOn === 'yes', id: localStorage.visual };
 const loadVisuals = async () => {
   kinds ??= await import('./visuals/index.js');
   if (!kinds.visuals.some(v => v.id === visual.id)) visual.id = kinds.visuals[0].id;
   return kinds;
+};
+const askPictures = async () => pictures === undefined ? pictures = await invoke('photos', { choose: false }) : pictures;
+const withPictures = id => kinds.visuals.find(v => v.id === id)?.photos;
+// Photos stay where they are. Nothing changes when no folder is chosen, or when there are none in it.
+const choosePictures = async id => {
+  const found = await run('photos', { choose: true });
+  if (!found) return;
+  if (!found.count) return say(`There are no photos in “${found.folder}” that can be shown. JPEG, PNG and WebP can.`);
+  pictures = found;
+  $('notice').hidden = true;
+  await setVisual({ on: true, id }, true);
 };
 const takeColours = () => {
   const t = queue[status.index], src = art(t?.art, 64);
@@ -1085,7 +1170,7 @@ const takeColours = () => {
   const image = Object.assign(new Image(), { crossOrigin: 'anonymous', src });
   image.decode().then(() => { if (coloured === src) stage.facts.cover = kinds.coloursOf(image); }, () => {});
 };
-const drawVisual = async () => {
+const drawVisual = async afresh => {
   const on = visual.on && !!queue.length;
   $('playing-cover').classList.toggle('visual', on);
   $('app').classList.toggle('drawing', on);
@@ -1099,10 +1184,16 @@ const drawVisual = async () => {
   }
   try {
     await loadVisuals();
-    stage ??= kinds.stage($('visual'), args => invoke('hear', args), () => still.matches, lostVisual);
+    if (withPictures(visual.id) && !(await askPictures())?.count) {
+      pictures = undefined; // the disk may be there next time
+      setVisual({ on: false });
+      return say('Your photos are not there. Right-click the cover to choose a folder.');
+    }
+    const more = { outline: args => invoke('outline', args), photos: () => invoke('photos', { choose: false }), photo: number => invoke('photo', { number }), length: () => status.duration };
+    stage ??= kinds.stage($('visual'), args => invoke('hear', args), more, () => still.matches, lostVisual);
     if (!stage) return noVisual();
     takeColours();
-    if (visual.on && !$('playing').hidden) await stage.show(visual.id);
+    if (visual.on && !$('playing').hidden) await stage.show(visual.id, afresh === true);
   } catch (e) { console.error(e); noVisual(); }
 };
 // The system may take the graphics away, after sleep or a driver update. Start afresh, but not over and over.
@@ -1115,22 +1206,25 @@ const lostVisual = () => {
   often ? noVisual() : drawVisual();
 };
 const noVisual = () => { stage = null; setVisual({ on: false }); say('The visualizer could not be drawn on this computer.'); };
-const setVisual = change => {
+const setVisual = (change, afresh) => {
   Object.assign(visual, change);
   localStorage.visualOn = visual.on ? 'yes' : '';
   if (visual.id) localStorage.visual = visual.id;
-  return drawVisual();
+  return drawVisual(afresh);
 };
-const stepVisual = async by => { const all = (await loadVisuals()).visuals, at = all.findIndex(v => v.id === visual.id); setVisual({ on: true, id: visual.on ? all[(at + by + all.length) % all.length].id : visual.id }); };
+const stepVisual = async by => { await loadVisuals(); await askPictures(); const all = kinds.visuals.filter(v => !v.photos || pictures?.count), at = all.findIndex(v => v.id === visual.id); setVisual({ on: true, id: visual.on ? all[(at + by + all.length) % all.length].id : visual.id }); };
 $('visual-switch').onclick = () => setVisual({ on: !visual.on });
 const visualMenu = async (x, top, bottom) => {
-  await loadVisuals();
+  await loadVisuals(); await askPictures();
   const row = (name, on, change) => {
     const b = make('button', { textContent: name, role: 'menuitemradio', ariaChecked: String(on) });
-    b.onclick = () => { closeSheets(); setVisual(change); };
+    b.onclick = () => { closeSheets(); withPictures(change.id) && !pictures?.count ? choosePictures(change.id) : setVisual(change); };
     return b;
   };
-  $('visuals').replaceChildren(row('Cover', !visual.on, { on: false }), ...kinds.visuals.map(v => row(v.name, visual.on && v.id === visual.id, { on: true, id: v.id })));
+  const rows = photos => kinds.visuals.filter(v => !!v.photos === photos).map(v => row(v.name, visual.on && v.id === visual.id, { on: true, id: v.id }));
+  const other = make('button', { textContent: pictures ? 'Other photos…' : 'Choose photos…', role: 'menuitem' });
+  other.onclick = () => { closeSheets(); choosePictures(withPictures(visual.id) ? visual.id : 'drift'); };
+  $('visuals').replaceChildren(row('Cover', !visual.on, { on: false }), ...rows(false), make('hr'), ...rows(true), other);
   openAt($('visuals'), x, top, bottom);
   $('visual-choose').setAttribute('aria-expanded', true);
   $('visuals').querySelector('[aria-checked=true]').focus({ preventScroll: true });
@@ -1547,6 +1641,7 @@ document.addEventListener('keydown', e => {
     listen('reading', e => reading(e.payload)),
     // An AI app changed the queue. What it did is said and can be undone here too.
     listen('queue', async e => { if (await changeQueue('queue_now')) say(e.payload, canUndo ? undoQueue : null); }),
+    listen('playlist', e => madePlaylist(e.payload)),
   ]);
   drawLarge(await frame.isMaximized());
   drawOutput(await invoke('outputs'));

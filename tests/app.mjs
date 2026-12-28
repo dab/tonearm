@@ -1,7 +1,7 @@
 // Starts a debug build of Tonearm with an invented library and steers its page like a listener.
 // Every scene gets a server, a folder and a web view of its own, so it leaves nothing behind
 // and nothing of yours is touched. A step that fails ends its scene and leaves a picture in target/tests.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +20,8 @@ const inPage = `
   const queue = () => all('#queue-list .track').map(b => b.querySelector('span:not(.cover)').firstChild.data.slice(5) + (b.ariaCurrent === 'true' ? '*' : '')).join(' ');
   const set = (id, value) => { $(id).value = value; for (const e of ['input', 'change']) $(id).dispatchEvent(new Event(e, { bubbles: true })); };
 `;
+/** What Windows says about the window of this app; with '-close' it asks it to close. */
+export const windows = (app, ...more) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'window.ps1'), String(app.program.pid), ...more]).toString();
 const running = new Set(); process.once('exit', () => { for (const a of running) { a.program?.kill(); a.server?.kill(); } });
 const keys = { ' ': ['Space', 32], Enter: ['Enter', 13], Escape: ['Escape', 27], Delete: ['Delete', 46], ArrowLeft: ['ArrowLeft', 37], ArrowUp: ['ArrowUp', 38], ArrowRight: ['ArrowRight', 39], ArrowDown: ['ArrowDown', 40], F11: ['F11', 122], '.': ['Period', 190], ',': ['Comma', 188], '/': ['Slash', 191] };
 
@@ -32,15 +34,15 @@ export class App {
   #asked = {};
   #count = 0;
 
-  constructor({ music = false, server = true } = {}) {
+  constructor({ music = false, long = false, server = true } = {}) {
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tonearm-test-'));
-    this.music = music; this.wanted = server;
+    this.music = music; this.long = long; this.wanted = server;
     running.add(this);
   }
 
   async start() {
     if (this.wanted) {
-      this.server = spawn(process.execPath, [path.join(root, 'tools/test-server.mjs'), '0'], { env: { ...process.env, [this.music ? 'MUSIC' : 'SILENT']: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+      this.server = spawn(process.execPath, [path.join(root, 'tools/test-server.mjs'), '0'], { env: { ...process.env, [this.music ? 'MUSIC' : 'SILENT']: '1', ...(this.long && { LONG: '1' }) }, stdio: ['ignore', 'pipe', 'inherit'] });
       this.address = await new Promise(r => this.server.stdout.once('data', d => r(String(d).trim())));
     } else this.address = 'http://127.0.0.1:1';
     await this.launch();

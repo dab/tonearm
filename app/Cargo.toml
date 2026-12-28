@@ -19,6 +19,8 @@ open = "5"
 uuid = { version = "1", features = ["v4"] }
 keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
 percent-encoding = "2"
+# The window of the system to choose a folder in.
+rfd = "0.18"
 tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]

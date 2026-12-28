@@ -574,6 +574,10 @@ fn the_visualizers_get_the_place_that_is_heard() {
     r.until("jumped", |s| s.position > 12.1);
     let b = check("after a jump", 400.0);
     assert_eq!(a.reading, b.reading, "what was decoded already is used");
+    // The shape of the song counts from the same start, and is known ahead.
+    let o = tap.outline(b.reading, b.position).unwrap();
+    assert!(o.from == 0.0 && o.until > b.position && o.loud.len() > 20, "{} to {}", o.from, o.until);
+    assert!(tap.outline(999, 0.0).is_none());
     // One that joins in the middle starts there.
     let late = Tap::new(dirs(), dir.join("late"));
     let first = late.read(&r.engine.heard().unwrap(), 0, 0).unwrap();

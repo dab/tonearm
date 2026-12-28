@@ -78,7 +78,7 @@ void main() {
   x = 1. - exp(-x);
   o = vec4(pow(x, vec3(1. / 2.2)) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + seed) * 43758.5453) - .5) / 170., 1);
 }`);
-  const finish = (picture, f, glow = .8) => {
+  const finish = (picture, f, glow = .8, back = f.colours[0].map(v => .004 + v * .012)) => {
     a.size(f.width / 4, f.height / 4); b.size(f.width / 4, f.height / 4);
     let from = picture;
     for (const r of [1, 2.2]) {
@@ -87,9 +87,9 @@ void main() {
       from = b.texture;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, f.width, f.height);
-    last({ t: picture, g: b.texture, glow, seed: f.time % 10, back: f.colours[0].map(v => .004 + v * .012) }); fill();
+    last({ t: picture, g: b.texture, glow, seed: f.time % 10, back }); fill();
   };
-  return { gl, keep, program, texture, target, fill, finish, close() { for (const drop of made.splice(0)) drop(); } };
+  return { gl, keep, later: drop => made.push(drop), program, texture, target, fill, finish, close() { for (const drop of made.splice(0)) drop(); } };
 };
 
 // Turns a list of three colours into a smooth scale for 0 to 1.

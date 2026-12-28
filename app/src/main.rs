@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai;
+mod photos;
 mod settings;
 mod window;
 
@@ -16,6 +17,7 @@ use tonearm_core::discover;
 use tonearm_core::engine::{Device, Engine, Item, Notice, Profile, Repeat, Status};
 use tonearm_core::eq::{self, Eq, Headphones};
 use tonearm_core::library::{Library, Shelf, Shown, Songs};
+use tonearm_core::outline::Outline;
 use tonearm_core::plex::{self, Artist, Entry, Pin, Playlist, Plex, Section, Server, Track};
 use tonearm_core::shuffle;
 use tonearm_core::tap::Tap;
@@ -47,6 +49,8 @@ struct App {
     queue: Mutex<Current>,
     /// Listens for AI apps while that is switched on.
     ai: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// The photos the page can ask for, once a visualizer wants them.
+    photos: Mutex<Arc<photos::Photos>>,
 }
 
 /// The queue in use, and the way back from what was done to it.
@@ -729,7 +733,7 @@ fn keep_queue(app: &App, server: &Server, now: &Current) {
 }
 
 /// Adds tracks to play next, or at the end. Never starts or stops the music.
-/// Several picks for "next" play in the order they were made.
+/// "Next" is right after the song that plays, also before what was picked earlier.
 #[tauri::command(async)]
 fn queue_add(app: State<'_, App>, tracks: Vec<Track>, next: bool) -> Reply<QueueView> {
     add(&app, tracks, next, false)
@@ -748,8 +752,7 @@ fn add(app: &App, mut tracks: Vec<Track>, next: bool, by_ai: bool) -> Reply<Queu
         queue.tracks = tracks;
     } else {
         if next {
-            let after = app.engine.status().index.map_or(0, |i| i + 1).min(at);
-            at = after + queue.tracks[after..].iter().take_while(|t| t.picked).count();
+            at = app.engine.status().index.map_or(0, |i| i + 1).min(at);
         }
         app.engine.insert(new, at)?;
         shuffle::settle(&queue.tracks, at, &mut tracks);
@@ -1029,6 +1032,12 @@ fn hear(app: State<'_, App>, reading: u32, after: f64) -> Reply<tauri::ipc::Resp
     Ok(tauri::ipc::Response::new(out))
 }
 
+/// Where the song that `hear` reads becomes louder, quieter or something else, a little ahead of time.
+#[tauri::command(async)]
+fn outline(app: State<'_, App>, reading: u32, place: f64) -> Option<Outline> {
+    app.tap.outline(reading, place)
+}
+
 /// The whole screen for the window. The page's own full screen does not work in every web view.
 #[tauri::command(async)]
 fn full_screen(window: tauri::WebviewWindow, on: bool) -> Reply<()> {
@@ -1143,6 +1152,13 @@ fn engine_dirs(app: &AppHandle) -> Vec<PathBuf> {
 }
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    // The page tests open many windows. They stay behind all others and never take the keyboard.
+    if settings::test_dir().is_some() {
+        for w in &mut context.config_mut().app.windows {
+            (w.visible, w.focus, w.focusable, w.skip_taskbar) = (false, false, false, true);
+        }
+    }
     let mut builder = tauri::Builder::default();
     // Two copies would fight over a device held in Pure mode.
     if !cfg!(debug_assertions) {
@@ -1208,6 +1224,7 @@ fn main() {
                 place: Mutex::new(None),
                 queue: Mutex::default(),
                 ai: Mutex::default(),
+                photos: Mutex::default(),
             });
             let on = lock(&app.state::<App>().settings).ai;
             ai::listen(app.handle(), on);
@@ -1252,6 +1269,9 @@ fn main() {
             status,
             hear,
             hear_no_more,
+            outline,
+            photos::photos,
+            photos::photo,
             full_screen,
             outputs,
             set_volume,
@@ -1261,7 +1281,7 @@ fn main() {
             read_equalizer,
             set_output
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Tonearm could not start")
         .run(|handle, event| {
             if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {

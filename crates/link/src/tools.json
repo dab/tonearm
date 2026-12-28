@@ -75,6 +75,21 @@
     "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false }
   },
   {
+    "name": "create_playlist",
+    "title": "Make a new playlist",
+    "description": "Makes a new playlist on the listener's Plex server, with these songs in the order given. Use this only when the listener asked for a playlist; to play something, use add_to_queue. It does not change the queue or what is playing. The listener sees it at once and can undo it. Playlists that exist cannot be seen, changed or deleted from here, and a title that is taken is refused.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100, "description": "A short name, as the listener would write it" },
+        "ids": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 200, "description": "Song ids, or album ids for whole albums" }
+      },
+      "required": ["title", "ids"]
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false }
+  },
+  {
     "name": "undo_queue_change",
     "title": "Undo the last queue change",
     "description": "Takes back your own last change to the queue. Call it again for the one before. Changes the listener made since are not touched.",

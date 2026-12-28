@@ -121,7 +121,7 @@ export const follow = ask => {
       const tall = spread * near;
       for (let i = 0; i < WAVE; i++) wave[i] += (get(start + i) / tall - wave[i]) * ease(dt, .004);
       quiet = playing ? 0 : quiet + dt;
-      return Object.assign(out, { bands, wave, bass, mid, treble, level, loud, energy, beat, quiet, playing, heard: there, place: at(now) });
+      return Object.assign(out, { bands, wave, bass, mid, treble, level, loud, energy, beat, quiet, playing, heard: there, place: at(now), reading, loudest: wanted });
     },
   };
 };

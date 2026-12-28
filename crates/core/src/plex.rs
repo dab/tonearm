@@ -651,7 +651,10 @@ impl Plex {
         let made = made.container.metadata.into_iter().next();
         let id = made.ok_or_else(|| Error::Message("The playlist could not be made".into()))?.rating_key;
         if !rest.is_empty() {
-            self.add_to_playlist(server, &id, rest).await?;
+            if let Err(e) = self.add_to_playlist(server, &id, rest).await {
+                let _ = self.delete_playlist(server, &id).await; // no half playlist that nobody knows of
+                return Err(e);
+            }
         }
         Ok(id)
     }

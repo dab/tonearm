@@ -225,6 +225,7 @@ li:hover>.track,.track:hover{background:var(--fill)}.track:active{background:var
 #playing-close,#playing-full{position:absolute;left:calc(20px + var(--lead));top:15px;z-index:1}#playing-full{left:calc(62px + var(--lead))}
 svg .on,:is(.full #playing-full,.fill #visual-fill) .off{display:none}:is(.full #playing-full,.fill #visual-fill) .on{display:inline}
 #playing-now{position:relative;align-self:center;justify-self:center;width:min(100%,100vh - var(--bar) - 214px,900px);display:grid;gap:22px}
+/* under a visualizer the record is never seen, and to draw it on the whole screen for the first time takes 0.2 s */.drawing #playing-cover{background:#0b0808}
 #playing-cover{border-radius:14px;box-shadow:var(--lift),0 30px 70px light-dark(#2114172e,#0007)}
 /* A visualizer lies over the cover like a dark screen, in both themes. */
 #visual{position:absolute;inset:0;width:100%;height:100%;background:#0b0808;opacity:0;transition:opacity .35s}.visual #visual{opacity:1}
@@ -359,8 +360,8 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:600px){#eq-band{grid-template-columns:1fr 1fr}#eq-remove{justify-self:start;margin-left:-6px}}
 
 #adding,#visuals{padding:5px;width:210px;display:grid;border-radius:14px}#adding button,#visuals button{padding:9px 13px;border-radius:9px}:is(#adding,#visuals) button:is(:hover,:focus-visible){background:var(--fill-more);outline:0}:is(#adding,#visuals) button:active{transform:none}
-#adding hr{border:0;border-top:1px solid var(--hair);margin:5px 13px}
-#visuals{width:170px}#visuals button{display:flex;align-items:center;gap:10px}#visuals button::before{content:"";width:6px;height:6px;border-radius:50%}#visuals [aria-checked=true]{font-weight:600}#visuals [aria-checked=true]::before{background:var(--accent)}
+:is(#adding,#visuals) hr{border:0;border-top:1px solid var(--hair);margin:5px 13px}
+#visuals{width:200px}#visuals button{display:flex;align-items:center;gap:10px}#visuals button::before{content:"";width:6px;height:6px;border-radius:50%}#visuals [aria-checked=true]{font-weight:600}#visuals [aria-checked=true]::before{background:var(--accent)}
 #picker{inset:0;margin:auto;width:min(400px,calc(100vw - 32px));height:min(520px,calc(100vh - 80px));display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:14px}
 #picker h2{overflow-wrap:anywhere}#picker-list{overflow-y:auto;margin:0 -10px}
 #new-playlist,#rename{display:flex;gap:8px}
@@ -380,10 +381,14 @@ dt{color:var(--soft)}dd{text-align:right;font-variant-numeric:tabular-nums}
 .fill #playing{grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0 var(--side) var(--bar)}
 .fill :is(#queue,#playing-close,#playing-full){display:none}
 .fill #playing-now{display:grid;grid-template-columns:minmax(0,1fr);width:min(100vw - 2*var(--side),100vh - var(--bar) - 3vh - 170px);gap:3vh;padding:0}
-.fill.drawing{color-scheme:dark}/* the visualizers are dark, so what lies on them is too */
+.fill.drawing{color-scheme:dark;color:var(--ink)}/* the visualizers are dark, so what lies on them is too */
 .fill.drawing #playing-now{position:absolute;inset:0;width:auto;place-self:stretch}.fill.drawing #playing-text{display:none}
 .fill.drawing #playing-cover{position:absolute;inset:0;aspect-ratio:auto;border-radius:0;box-shadow:none}.fill.drawing #playing-cover::after{display:none}
 .fill :is(#visual-choose,#visual-fill){position:fixed;right:var(--side);bottom:calc(var(--bar) + 16px)}.fill #visual-choose{right:calc(var(--side) + 48px)}
+/* On the way there and back only the picture is to be seen. */
+#playing::after{content:"";position:absolute;inset:0;z-index:2;background:#0b0808;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}.shifting #playing::after{opacity:1;visibility:visible;transition-duration:.1s}/* so that nothing else is busy while it moves */.fill.shifting #playing::after,.fill.shifting :is(#bar,#visual-choose,#visual-fill){transition:none}
+/* it stays above the dark until that is gone */#playing-now{z-index:0;transition:z-index 0s .32s}.shifting #playing-now{z-index:3;transition-delay:0s}.shifting #playing-cover{box-shadow:none}.shifting :is(#playing-text,#visual-choose,#visual-fill){opacity:0!important}
+#window,#bar,#playing-text{transition:opacity .3s}.shifting #bar,.shifting~#window{opacity:0!important;pointer-events:none}
 .fill #bar{transition:opacity .3s,transform .4s var(--out)}.fill #bar::before{background:color-mix(in srgb,var(--raise) var(--solid),#0000)}
 .fill:not(.awake),.fill:not(.awake) *{cursor:none!important}
 .fill:not(.awake) #bar{opacity:0;transform:translateY(14px);pointer-events:none}.fill:not(.awake) #playing-cover :is(#visual-choose,#visual-fill){opacity:0;pointer-events:none}

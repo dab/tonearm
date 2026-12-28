@@ -11,11 +11,13 @@ use std::sync::Mutex;
 
 use crate::engine::Heard;
 use crate::mpv::Mpv;
+use crate::outline::{Listener, Outline};
 
 /// One channel of 16-bit samples at this rate is enough to draw with.
 pub const RATE: f64 = 22050.0;
 /// Seconds decoded ahead: reading stops at the larger number and carries on at the smaller.
-const AHEAD: (f64, f64) = (12.0, 40.0);
+/// A song's outline compares six seconds with the six before, and has to be early.
+const AHEAD: (f64, f64) = (20.0, 40.0);
 /// The next song is opened this long before it is needed.
 const EARLY: f64 = 15.0;
 /// Seconds handed out around the place that is heard.
@@ -43,6 +45,9 @@ struct Reading {
     file: PathBuf,
     mpv: Option<Mpv>,
     measured: Loudness,
+    listener: Listener,
+    /// Bytes the listener has had.
+    listened: u64,
 }
 
 /// How loud the loudest three seconds of a song are, as far as it has been decoded.
@@ -122,7 +127,7 @@ impl Reading {
         )?;
         mpv.set("http-header-fields", headers)?;
         mpv.command(&["loadfile", url])?;
-        Ok(Reading { id, url: url.into(), start, file, mpv: Some(mpv), measured: Loudness::default() })
+        Ok(Reading { id, url: url.into(), start, file, mpv: Some(mpv), measured: Loudness::default(), listener: Listener::default(), listened: 0 })
     }
 
     /// Seconds into the song that have been decoded.
@@ -139,6 +144,16 @@ impl Reading {
             while f.read_exact(&mut piece).is_ok() {
                 self.measured.add(&piece);
             }
+        }
+    }
+
+    fn listen(&mut self) {
+        let Ok(mut f) = File::open(&self.file) else { return };
+        let mut new = Vec::new();
+        if f.seek(SeekFrom::Start(self.listened)).is_ok() && f.read_to_end(&mut new).is_ok() {
+            new.truncate(new.len() & !1);
+            self.listened += new.len() as u64;
+            self.listener.add(&new);
         }
     }
 
@@ -233,6 +248,14 @@ impl Tap {
         let from = if reading == id && after <= to + RATE as u64 { from.max(after) } else { from };
         let (first, samples) = r.samples(from, to);
         Ok(Chunk { reading: id, playing: heard.playing, position, first, loudest, samples })
+    }
+
+    /// The shape of a reading that `read` has opened, around `place` and as far as it has been decoded.
+    pub fn outline(&self, reading: u32, place: f64) -> Option<Outline> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let r = state.1.iter_mut().find(|r| r.id == reading)?;
+        r.listen();
+        Some(r.listener.outline(r.id, r.start, place))
     }
 
     /// Ends all reading; the files go too.

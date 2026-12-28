@@ -9,20 +9,28 @@ const shuffle = (app, on) => app.until(on ? 'shuffled' : 'in order', o => { if (
 scene('Songs can be added, moved and removed while the music goes on', async app => {
   await app.open('Lantern'); await app.js(() => all('#tracks .track')[1].click()); await app.playing(); await app.invoke('repeat', { mode: 'one' });
   await add(app, 4, 'add-next'); await queued(app, 'play next', '1 2* 5 3 4 5');
-  await add(app, 0, 'add-next'); await queued(app, 'the next pick follows the first', '1 2* 5 1 3 4 5');
+  await add(app, 0, 'add-next'); await queued(app, 'the next pick comes before the first', '1 2* 1 5 3 4 5');
   await app.view(true);
   const from = await app.box('#queue-list .grip', 6), to = await app.box('#queue-list .grip', 0), end = to.midY - 12;
   await app.mouse('Moved', from.midX, from.midY); await app.mouse('Pressed', from.midX, from.midY, { button: 'left', buttons: 1, clickCount: 1 });
   for (let i = 1; i <= 8; i++) { await app.mouse('Moved', from.midX, from.midY + (end - from.midY) * i / 8, { button: 'left', buttons: 1 }); await wait(16); }
   await wait(150); await app.mouse('Released', from.midX, end, { button: 'left', clickCount: 1 });
-  await queued(app, 'dragged to the top', '5 1 2* 5 1 3 4'); await app.settled();
+  await queued(app, 'dragged to the top', '5 1 2* 1 5 3 4'); await app.settled();
   await app.js(() => all('#queue-list .grip')[5].focus()); await app.key('ArrowDown');
-  await queued(app, 'moved with the keyboard', '5 1 2* 5 1 4 3'); await app.is('the focus went along', () => document.activeElement === all('#queue-list .grip')[6]);
-  await app.click('#queue-list .remove'); await queued(app, 'removed', '1 2* 5 1 4 3');
+  await queued(app, 'moved with the keyboard', '5 1 2* 1 5 4 3'); await app.is('the focus went along', () => document.activeElement === all('#queue-list .grip')[6]);
+  await app.click('#queue-list .remove'); await queued(app, 'removed', '1 2* 1 5 4 3');
   await app.is('no message covers the queue', () => $('notice').hidden && !$('queue-undo').hidden);
-  await app.click('#queue-undo'); await queued(app, 'undone', '5 1 2* 5 1 4 3');
+  await app.click('#queue-undo'); await queued(app, 'undone', '5 1 2* 1 5 4 3');
   await app.is('the music was not disturbed', async () => { const s = await status(); return s.playing && s.index === 2 && $('now-title').textContent === 'Part 2'; });
-  await app.invoke('repeat', { mode: 'off' }); await app.invoke('seek', { seconds: 7 }); await queued(app, 'then comes the one added first', '5 1 2 5* 1 4 3');
+  await app.invoke('repeat', { mode: 'off' }); await app.invoke('seek', { seconds: 7 }); await queued(app, 'then comes the one added last', '5 1 2 1* 5 4 3');
+});
+
+scene('Play next is right after the song that plays, also inside an album that was added so', async app => {
+  await app.play(); await app.invoke('repeat', { mode: 'one' }); await app.js(() => $('back').click()); await app.open('Slow Rivers');
+  await app.js(() => { $('add-album').click(); $('add-next').click(); }); await queued(app, 'the album comes next, in its order', '1* 1 2 3 4 5 2 3 4 5');
+  await app.js(() => $('next').click()); await queued(app, 'its first song plays', '1 1* 2 3 4 5 2 3 4 5');
+  await add(app, 4, 'add-next'); await queued(app, 'a song comes before the rest of the album', '1 1* 5 2 3 4 5 2 3 4 5');
+  await app.js(() => { $('add-album').click(); $('add-next').click(); }); await queued(app, 'and an album before that song', '1 1* 1 2 3 4 5 5 2 3 4 5 2 3 4 5');
 });
 
 scene('Clearing and replacing can be undone', async app => {

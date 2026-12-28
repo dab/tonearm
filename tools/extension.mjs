@@ -14,7 +14,7 @@ const manifest = {
   name: 'tonearm',
   display_name: 'Tonearm',
   version,
-  description: 'Search your own music library and fill the queue of the Tonearm player.',
+  description: 'Search your own music library, fill the queue of the Tonearm player and make new playlists.',
   author: { name: 'Dima Belitsky' },
   license: 'MIT',
   icon: 'icon.png',

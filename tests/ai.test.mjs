@@ -18,7 +18,7 @@ const allow = async app => { await app.click('#menu-button'); await app.click('#
 const withLink = (name, run) => scene(name, async app => { await app.until('songs are read', () => !$('quality').disabled); const claude = await link('claude-ai'); try { await run(app, claude); } finally { await claude.end(); } });
 
 withLink('AI apps are shut out until the listener lets them in', async (app, claude) => {
-  await app.is('it greets', claude.hello.protocolVersion === '2025-06-18'); await app.is('it has seven tools', (await claude.ask('tools/list')).tools.length === 7);
+  await app.is('it greets', claude.hello.protocolVersion === '2025-06-18'); await app.is('it has eight tools', (await claude.ask('tools/list')).tools.length === 8);
   await app.is('off to begin with', !await app.js(() => $('ai-apps').checked) && /open Tonearm/.test((await claude.call('now_playing')).error));
   await allow(app); await app.is('let in', (await claude.call('now_playing')).state === 'nothing in the queue');
   await app.click('#menu-button'); await app.click('#ai-apps'); await app.until('off', () => !$('ai-apps').checked); await app.is('off is off', !!(await claude.call('now_playing')).error);
@@ -53,5 +53,26 @@ withLink('AI apps change the queue, never the music that plays, and all can be u
   await claude.call('add_to_queue', { ids: [own[2]] }); await length('added', 6); await app.click('#notice-undo'); await length('undone by the listener', 5);
   await app.js(() => $('shuffle').click()); await app.until('shuffled', () => $('shuffle').ariaPressed === 'true'); await wait(200); const mix = await claude.call('now_playing'); await claude.call('add_to_queue', { ids: own.slice(0, 2), where: 'next' }); q = await claude.call('undo_queue_change'); await app.is('undone in a mix as well', JSON.stringify(q.next) === JSON.stringify(mix.next));
   const other = await link('other'); await other.call('add_to_queue', { ids: [own[0]] }); await app.until('another app is not called Claude', () => $('notice-text').textContent.startsWith('An AI app added')); await other.end();
+  await app.is('no address, sign-in or folder was told', !/127\.0\.0\.1|test-token|\/library|Shop|Test server|\.wav/.test(claude.said.join('')));
+});
+
+withLink('AI apps make new playlists, and leave the others as they are', async (app, claude) => {
+  const get = async p => (await (await fetch(app.address + p, { headers: { 'X-Plex-Token': 'test-token' } })).json()).MediaContainer.Metadata ?? [];
+  const lists = async () => (await get('/playlists')).map(p => `${p.title}:${p.leafCount}`).join(), before = await lists(), untouched = async what => app.is(what, await lists() === before);
+  const make = (title, ids) => claude.call('create_playlist', { title, ids }), some = (await claude.call('search_library', { what: 'songs', limit: 5 })).found?.map(s => s.id);
+  await app.is('shut out at first', !some && !!(await make('Night', ['1'])).error); await untouched('and nothing was made');
+  await allow(app); const songs = (await claude.call('search_library', { what: 'songs', limit: 5 })).found.map(s => s.id), { found: [lantern] } = await claude.call('search_library', { text: 'lantern', limit: 1 });
+  await app.click('[data-tab=playlists]'); await app.until('two playlists', () => all('.sleeve').length === 2);
+  const made = await make('  Night \n drive ', [...songs, 'nope', lantern.id]); await app.is('it tells what was made', made.playlist === 'Night drive' && made.songs === 10 && made.not_found.join() === 'nope');
+  await app.until('the listener is told, with Undo, and sees it', () => $('notice-text').textContent === 'Claude made the playlist “Night drive” with 10 songs.' && !$('notice-undo').hidden && all('.sleeve').length === 3);
+  const mine = (await get('/playlists')).find(p => p.title === 'Night drive'); await app.is('the songs are in the order asked for', (await get(`/playlists/${mine.ratingKey}/items`)).slice(0, 5).map(t => String(t.ratingKey)).join() === songs.join());
+  await app.is('the queue is as it was', () => queue() === '');
+  await app.is('a title that is taken is refused', /title already/.test((await make('night DRIVE', songs)).error) && /title already/.test((await make('Sunday Slow', songs)).error)); await app.is('and changed nothing', await lists() === before + ',Night drive:10');
+  await app.click('#notice-undo'); await app.until('Undo takes it away', () => all('.sleeve').length === 2); await untouched('and only that one');
+  await app.is('no title, no songs, invented songs', !!(await make('  ', songs)).error && !!(await make('Empty', [])).error && /nothing was changed/.test((await make('Invented', ['999999999'])).error) && !!(await make('x'.repeat(101), songs)).error); await untouched('make nothing');
+  await app.is('there is no way to change or delete one', (await claude.ask('tools/list')).tools.every(t => !/playlist/.test(t.name) || t.name === 'create_playlist'));
+  const albums = (await claude.call('search_library', { limit: 30 })).found.map(a => a.id); await get('/test/refuse'); await app.is('the server refuses half of it', /did not make/.test((await make('Half', albums)).error)); await untouched('and no half playlist stays');
+  await app.click('.sleeve'); await app.until('one is open', () => $('album-title').textContent === 'Sunday Slow'); await make('Another', songs); await app.until('told there too, and it stays open', () => /Another/.test($('notice-text').textContent) && $('album-title').textContent === 'Sunday Slow');
+  await app.click('#notice-undo'); await app.until('undone', () => $('notice').hidden); for (let i = 0; i < 20 && await lists() !== before; i++) await wait(100); await untouched('all is as before');
   await app.is('no address, sign-in or folder was told', !/127\.0\.0\.1|test-token|\/library|Shop|Test server|\.wav/.test(claude.said.join('')));
 });

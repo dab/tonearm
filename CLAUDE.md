@@ -45,7 +45,7 @@ TONEARM_TEST_SERVER=http://127.0.0.1:32499 cargo run -p tonearm
 ```
 
 - A debug build keeps its own settings and library (`settings.dev.json`, `library.dev`), so it does not disturb an installed Tonearm.
-- `tests/run.mjs` builds the app first. Each scene has its own server, folder and web view, so your settings stay as they are. Windows open and close meanwhile, and one test takes the whole screen. The music is silent, but Pure mode takes the output for itself, so name one that nobody is listening to. When a scene fails, there is a picture in `target/tests`.
+- `tests/run.mjs` builds the app first. Each scene has its own server, folder and web view, so your settings stay as they are. Their windows stay behind all others and never take the keyboard. The music is silent, but Pure mode takes the output for itself, so name one that nobody is listening to. When a scene fails, there is a picture in `target/tests`.
 - `TONEARM_LOG=1` prints what mpv says. `TONEARM_DEV=1` makes `tonearm-link` talk to the debug build.
 - `cargo test -p tonearm-core -- --ignored --nocapture hardware` opens **every** sound output exclusively and plays silence. It interrupts whoever is listening on this computer, so ask first.
 - `cargo run --release -p tonearm-core --example check_server` and `--example check_library -- library.json` read a real server on this network. They change nothing and make no sound, but what they write is private: never commit it.
@@ -71,10 +71,11 @@ They are off until the listener switches them on. They come through a pipe of th
 
 - They use only songs found in the library, and unknown ids are refused.
 - Adding to the queue is the default; replacing it only when the listener asks. Each change is announced and can be undone.
-- Out of reach: volume, output, playlists and files.
+- They may make a new playlist when the listener asks for one. It is announced with Undo. The playlists that exist cannot be changed or deleted.
+- Out of reach: volume, output and files.
 - Never sent: the server's address, the sign-in, and file paths.
 
-Keep all four when you add a tool, and mention it in `README.md` if listeners can notice.
+Keep all five when you add a tool, and mention it in `README.md` if listeners can notice.
 
 ### Git
 

@@ -32,6 +32,8 @@ pub struct Settings {
     pub repeat: Repeat,
     /// AI apps on this computer may use the library and the queue.
     pub ai: bool,
+    /// The folder with the photos for the visualizer Drift.
+    pub photos: Option<PathBuf>,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -48,6 +50,7 @@ impl Default for Settings {
             equalizers: HashMap::new(),
             repeat: Repeat::Off,
             ai: false,
+            photos: None,
             path: PathBuf::new(),
         }
     }

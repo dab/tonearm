@@ -4,6 +4,9 @@
 //   f.loud: 1 in the loudest part of the song, half of it where it sounds half as loud
 //   f.energy: 0 for calm music, 1 for the most lively, .5 in between; f.pace: how fast to move for it
 //   f.colours: three colours of the cover, stronger for lively music; f.time, f.dt: seconds; f.width, f.height: pixels
+//   f.reading, f.place: which reading of a song this is, and the seconds in it; f.loudest: decibels of its loudest part
+//   f.step: seconds as they are, f.still: move as little as possible; set f.busy to be drawn on while the music rests
+//   f.wide: how wide the room is that photos may use, if it is not all of the picture; f.glide: seconds to get there
 //   f.fit: multiply x and y by it, and a circle stays a circle on any screen
 import { follow } from './sound.js';
 import { kit } from './gl.js';
@@ -13,32 +16,38 @@ export const visuals = [
   { id: 'flow', name: 'Flow', load: () => import('./flow.js') },
   { id: 'lathe', name: 'Lathe', load: () => import('./lathe.js') },
   { id: 'horizon', name: 'Horizon', load: () => import('./horizon.js') },
+  { id: 'classic', name: 'Classic', load: async () => ({ default: (await import('./phosphor.js')).classic }) },
+  { id: 'silk', name: 'Silk', load: async () => ({ default: (await import('./phosphor.js')).silk }) },
+  { id: 'mirror', name: 'Mirror', load: async () => ({ default: (await import('./phosphor.js')).mirror }) },
+  // This one needs a folder of the listener's photos.
+  { id: 'drift', name: 'Drift', load: () => import('./drift.js'), photos: true },
 ];
 
-/** Draws on this canvas. `ask` brings samples; `calm` tells whether to move less. */
-export const stage = (canvas, ask, calm, broken) => {
+/** Draws on this canvas. `ask` brings samples, `more` photos and what a song will do; `calm` tells whether to move less. */
+export const stage = (canvas, ask, more, calm, broken) => {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return null;
   const sound = follow(ask), f = { time: 0, dt: 0, width: 0, height: 0, cover: [[.6, .3, .2], [.8, .4, .3], [.9, .7, .6]], frames: 0 };
-  let tools = null, draw = null, wanted = null, before = 0, timer = 0, late = 0, share = 1;
+  let tools = null, draw = null, wanted = null, before = 0, timer = 0, late = 0, share = 1, photos = false, settled = 0;
   const step = now => {
     timer = requestAnimationFrame(step);
     // More than two pixels per point cannot be seen, only paid for.
-    // A whole screen gets as many as a 1440p one, and fewer when the computer cannot keep up.
+    // A whole screen gets as many as a 1440p one, for photos as many as a 4K one, and fewer when the computer cannot keep up.
     const wide = canvas.clientWidth, high = canvas.clientHeight;
     if (!wide || !draw) return;
-    const scale = Math.min(devicePixelRatio, 2, Math.sqrt(3.7e6 / (wide * high))) * share, w = Math.round(wide * scale), h = Math.round(high * scale);
+    const scale = Math.min(devicePixelRatio, 2, Math.sqrt((photos ? 8.4e6 : 3.7e6) / (wide * high))) * share, w = Math.round(wide * scale), h = Math.round(high * scale);
     const fresh = canvas.width !== w || canvas.height !== h; // a new size starts out black
-    if (fresh) { canvas.width = w; canvas.height = h; }
+    if (fresh) { canvas.width = w; canvas.height = h; settled = now + 1500; } // the change itself takes a few frames
     const dt = Math.min(.05, Math.max(.001, (now - before) / 1000));
-    late = Math.max(0, late + (now - before > 24 && now - before < 200 ? 1 : -.5));
+    late = Math.max(0, late + (now > settled && now - before > 24 && now - before < 200 ? 1 : -.5));
     if (late > 40 && share > .5) { share *= .8; late = 0; }
     before = now;
     sound.frame(now, dt, f);
-    if (f.quiet > 4 && !fresh) return; // paused: the picture has come to rest
+    if (f.quiet > 4 && !fresh && !f.busy) return; // paused: the picture has come to rest
     const slow = calm() ? .4 : 1;
     // The picture stays a little calmer than the music, so it goes with it and does not pull at the eye.
     f.pace = .6 + .8 * f.energy; f.colours = f.cover.map(c => strengthen(c, .6 + .8 * f.energy));
+    f.step = dt; f.still = slow < 1; f.busy = false;
     f.dt = dt * slow; f.time += f.dt * f.pace; f.width = w; f.height = h; f.fit = [Math.min(1, h / w), Math.min(1, w / h)]; f.frames++;
     if (slow < 1) f.beat = 0;
     draw(f);
@@ -47,15 +56,19 @@ export const stage = (canvas, ask, calm, broken) => {
   canvas.addEventListener('webglcontextlost', () => { stop(); wanted = tools = draw = null; broken(); });
   return {
     facts: f,
-    async show(id) {
+    /** The room the picture should use, as width by height, and how many seconds it may take to get there; without `wide` all of it. */
+    room(wide, seconds) { f.wide = wide; f.glide = seconds; },
+    /** Waits until all that was drawn is really there. */
+    done() { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
+    async show(id, afresh) {
       if (!timer) { before = performance.now(); timer = requestAnimationFrame(step); }
-      if (wanted === id) return;
+      if (wanted === id && !afresh) return;
       wanted = id;
-      const make = (await visuals.find(v => v.id === id).load()).default;
+      const look = visuals.find(v => v.id === id), make = (await look.load()).default;
       if (wanted !== id) return;
       tools?.close();
-      draw = null;
-      draw = make(tools = kit(gl));
+      draw = null; photos = !!look.photos; share = 1;
+      draw = make(tools = kit(gl), more);
     },
     stop,
   };
@@ -64,7 +77,7 @@ export const stage = (canvas, ask, calm, broken) => {
 // ---- Colours
 
 const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
-const toLab = ([r, g, b]) => {
+export const toLab = ([r, g, b]) => {
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
 };

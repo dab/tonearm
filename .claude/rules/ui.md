@@ -31,6 +31,7 @@ paths:
 
 - One file each in `ui/visuals`; `ui/visuals/index.js` tells what a frame gets and how to add one. WebGL2 only, no libraries.
 - They follow the music: quiet parts small and dim, lively music faster and stronger in colour. They stay a little calmer than the music, move less when the system asks for that, and rest when paused.
+- Drift is not like that: it is a plain slideshow. The music decides only when the next photo comes; nothing moves, pulses or changes its light with it.
 - Show a few moving sketches and let the maintainer choose before finishing one.
 
 ## Tests

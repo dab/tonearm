@@ -2,6 +2,7 @@
 //   node tests/run.mjs "<name of an unused output>" [queue sound ...]
 // Without names it runs all of them. The music is silence, or at volume 0 for the visualizers,
 // but Pure mode takes the output for itself: name one that nobody is listening to.
+// The windows stay behind all others, so they do not disturb whoever works or watches something meanwhile.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

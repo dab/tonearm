@@ -19,25 +19,29 @@ let spot = 900;
 const playlists = [{ id: '501', title: 'Sunday Slow', about: 'Quiet things for a slow day.\n'.repeat(9), songs: [[1, 1], [2, 2], [3, 3]].map(x => [spot++, x]) }, { id: '502', title: 'Everything', smart: true, songs: [[5, 1]].map(x => [spot++, x]) }];
 const songsOf = uri => uri.split('/').pop().split(',').map(id => [Math.floor((id - 10000) / 100), id % 100]);
 const listed = p => ({ ratingKey: p.id, title: p.title, summary: p.about ?? '', smart: !!p.smart, leafCount: p.songs.length, duration: 8000 * p.songs.length, composite: `/playlists/${p.id}/composite/1` });
-const formats = [[44100, 16], [96000, 24], [48000, 24]];
+const formats = process.env.LONG ? Array(3).fill([44100, 16]) : [[44100, 16], [96000, 24], [48000, 24]]; // long ones would take too long to make in fine formats
 // Songs by somebody else than the album: one by an artist of the library, one by nobody it knows.
 const guests = { '2/4': 'Nine Lamps', '2/5': 'Marsh & Vale feat. Somebody' };
 const track = (a, n, detail) => {
   const damaged = a === 62 && n > 3;
   const [rate, bits] = formats[a % 3], album = albums[a];
   return {
-    ratingKey: String(10000 + a * 100 + n), title: `Part ${n}`, index: n, parentIndex: 1, duration: damaged ? undefined : 8000,
+    ratingKey: String(10000 + a * 100 + n), title: `Part ${n}`, index: n, parentIndex: 1, duration: damaged ? undefined : LENGTH * 1000,
     parentRatingKey: album.ratingKey,
     parentTitle: album.title, grandparentTitle: album.parentTitle, originalTitle: guests[`${a}/${n}`], thumb: album.thumb,
-    Media: [{ audioCodec: damaged ? undefined : 'pcm', Part: [{ file: `/music/Shop/${album.title === '[Unknown Album]' ? 'Blue Cellar Tapes' : album.title}/CD 1/${n}.wav`, size: rate * bits, key: `/library/parts/${a}/${n}/file.wav`, ...(detail && { Stream: [{ streamType: 2, bitDepth: bits, samplingRate: rate }] }) }] }],
+    Media: [{ audioCodec: damaged ? undefined : 'pcm', Part: [{ file: `/music/Shop/${album.title === '[Unknown Album]' ? 'Blue Cellar Tapes' : album.title}/CD 1/${n}.wav`, size: rate * bits * LENGTH / 8, key: `/library/parts/${a}/${n}/file.wav`, ...(detail && { Stream: [{ streamType: 2, bitDepth: bits, samplingRate: rate }] }) }] }],
   };
 };
 // Something with a beat, a bass, chords and hats, to look at the visualizers with (MUSIC=1).
+// With LONG=1 a song takes a minute and has a shape: calm, more from 12 s, it opens up at 30, sinks at 45 and is full again at 54.
+const LENGTH = process.env.LONG ? 60 : 8;
+const parts = t => !process.env.LONG || t >= 54 ? [1, 1, 1] : t < 12 ? [0, .35, 0] : t < 30 ? [0, .35, (t - 12) / 40] : t < 45 ? [1, 1, 1] : [0, .3, 0]; // drum and bass, chords, hats
 const music = (t, n) => {
   const beat = t * 2 % 1, half = t * 4 % 1, eighth = Math.floor(t * 4), tone = f => Math.sin(2 * Math.PI * f * t), root = [55, 65.4, 49, 73.4][Math.floor(t / 2) % 4] * (1 + (n % 3) / 12);
   const kick = Math.sin(2 * Math.PI * (45 * beat / 2 + 9 * (1 - Math.exp(-beat * 18)))) * Math.exp(-beat * 6);
   const lead = [4, 5, 6, 8, 6, 5, 9, 8][eighth % 8] * root * 2, chord = (tone(root * 4) + tone(root * 5) + tone(root * 6)) / 3;
-  return .45 * kick + .2 * tone(root) + .1 * tone(root * 2) + .1 * chord + .12 * tone(lead) * Math.exp(-half * 3) + .05 * tone(lead * 3) * Math.exp(-half * 5) + .06 * (Math.random() * 2 - 1) * Math.exp(-((t * 4 + .5) % 1) * 14);
+  const [low, mid, high] = parts(t);
+  return low * (.45 * kick + .2 * tone(root) + .1 * tone(root * 2)) + mid * (.1 * chord + .12 * tone(lead) * Math.exp(-half * 3) + .05 * tone(lead * 3) * Math.exp(-half * 5)) + high * .06 * (Math.random() * 2 - 1) * Math.exp(-((t * 4 + .5) % 1) * 14);
 };
 // Making one takes a while, and players ask for the same song many times, so the last ones are kept.
 const made = new Map();
@@ -47,7 +51,7 @@ const wav = (a, n) => {
   return made.get(name);
 };
 const make = (a, n) => {
-  const [rate, bits] = formats[a % 3], B = bits / 8, frames = rate * 8, size = frames * 2 * B, b = Buffer.alloc(44 + size);
+  const [rate, bits] = formats[a % 3], B = bits / 8, frames = rate * LENGTH, size = frames * 2 * B, b = Buffer.alloc(44 + size);
   b.write('RIFF', 0); b.writeUInt32LE(36 + size, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);
   b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2 * B, 28); b.writeUInt16LE(2 * B, 32); b.writeUInt16LE(bits, 34); b.write('data', 36); b.writeUInt32LE(size, 40);
   if (process.env.SILENT) return b;
@@ -64,6 +68,7 @@ const cover = id => {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="600" height="600"><rect width="300" height="300" fill="hsl(${h} 50% 32%)"/>${shape}</svg>`;
 };
 
+let refuse = false;
 http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   const json = c => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ MediaContainer: c })); };
@@ -85,10 +90,12 @@ http.createServer((q, r) => {
   }
   if ((m = p.match(/^\/playlists\/(\d+)\/items(?:\/(\d+))?$/))) {
     const list = playlists.find(x => x.id === m[1]);
+    if (q.method === 'PUT' && refuse) { refuse = false; r.statusCode = 500; return r.end(); }
     if (q.method === 'PUT') { list.songs.push(...songsOf(u.searchParams.get('uri')).map(x => [spot++, x])); return json({ Metadata: [listed(list)] }); }
     if (q.method === 'DELETE') { list.songs = list.songs.filter(x => x[0] !== +m[2]); return r.end(); }
     return json({ totalSize: list.songs.length, Metadata: list.songs.map(([id, [a, n]]) => ({ ...track(a, n), playlistItemID: id })) });
   }
+  if (p === '/test/refuse') { refuse = true; return json({}); } // the next songs for a playlist
   if (p === '/test/rename') { albums[0].title = 'Renamed Harbour'; changed++; return json({}); }
   if (p === '/library/sections') return json({ Directory: [{ key: '1', title: 'Films', type: 'movie' }, { key: '2', title: 'Music', type: 'artist', contentChangedAt: changed, Location: [{ path: '/music' }] }] });
   if (p === '/library/sections/2/all') {

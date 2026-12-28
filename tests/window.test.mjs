@@ -1,9 +1,7 @@
 // The window has no title bar of the system: our own buttons, moving, sizing, and nothing under the buttons.
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { scene, wait } from './app.mjs';
+import { scene, wait, windows } from './app.mjs';
 
-const seenByWindows = app => JSON.parse(execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'window.ps1'), String(app.program.pid)]).toString());
+const seenByWindows = app => JSON.parse(windows(app));
 
 // What lies under the three buttons, over each other in the header, on the cover, or out of the window.
 const clashes = () => {

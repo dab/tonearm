@@ -1,6 +1,7 @@
-//! Lets AI apps on this computer look through the library and fill the queue, once the listener
-//! has switched it on. They come through a pipe of this user, by way of the link program; nothing
-//! listens on the network. They get no volume, output, playlist or file, and no address or sign-in.
+//! Lets AI apps on this computer look through the library, fill the queue and make new playlists, once
+//! the listener has switched it on. They come through a pipe of this user, by way of the link program;
+//! nothing listens on the network. They get no volume, output or file, no address or sign-in, and no way
+//! to change or delete a playlist.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,9 +14,10 @@ use tonearm_core::ask::{self, Wanted};
 use tonearm_core::library::Shelf;
 use tonearm_core::plex::Track;
 
-use crate::{add, lock, random, replace, undo, App};
+use crate::{add, lock, named, random, replace, undo, App, Fail};
 
 const MOST_SONGS: usize = 200;
+const LONGEST_TITLE: usize = 100;
 
 #[derive(Deserialize)]
 struct Request {
@@ -46,6 +48,13 @@ struct Songs {
     ids: Vec<String>,
     #[serde(default, rename = "where")]
     place: Where,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewPlaylist {
+    title: String,
+    ids: Vec<String>,
 }
 
 /// Starts or stops listening for AI apps.
@@ -156,16 +165,7 @@ fn answer(handle: &AppHandle, request: Request) -> Result<Value, String> {
         "add_to_queue" | "replace_queue" => {
             let new = request.tool == "replace_queue";
             let songs: Songs = read(request.arguments)?;
-            if songs.ids.is_empty() || songs.ids.len() > MOST_SONGS {
-                return Err(format!("Give 1 to {MOST_SONGS} ids."));
-            }
-            let (tracks, missing) = shelf()?.by_ids(&songs.ids);
-            if tracks.is_empty() {
-                return Err("None of these ids is in the library, so nothing was changed. Use ids from search_library.".into());
-            }
-            if tracks.len() > MOST_SONGS {
-                return Err(format!("That is {} songs. At most {MOST_SONGS} at a time, so nothing was changed.", tracks.len()));
-            }
+            let (tracks, missing) = owned(&*shelf()?, &songs.ids)?;
             let (count, length) = (tracks.len(), ask::length(&tracks));
             let some = if count == 1 { format!("“{}”", tracks[0].title) } else { format!("{count} songs") };
             let failed = |_| String::from("Tonearm could not change the queue.");
@@ -183,6 +183,34 @@ fn answer(handle: &AppHandle, request: Request) -> Result<Value, String> {
             }
             Ok(done)
         }
+        "create_playlist" => {
+            let new: NewPlaylist = read(request.arguments)?;
+            let title = new.title.split_whitespace().collect::<Vec<_>>().join(" ");
+            let title = named(&title).map_err(|e| e.message)?;
+            if title.chars().count() > LONGEST_TITLE {
+                return Err(format!("Give a title of at most {LONGEST_TITLE} characters."));
+            }
+            let (tracks, missing) = owned(&*shelf()?, &new.ids)?;
+            let failed = |e: Fail| {
+                eprintln!("An AI app could not make a playlist: {}", e.message);
+                String::from("The Plex server did not make the playlist. Ask the listener to look at Tonearm.")
+            };
+            let server = app.current().map_err(failed)?;
+            let songs: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+            // A second one of the same name would be hard to tell apart, and may only be the same request again.
+            let there = tauri::async_runtime::block_on(app.plex.playlists(&server)).map_err(|e| failed(e.into()))?;
+            if there.iter().any(|p| p.title.to_lowercase() == title.to_lowercase()) {
+                return Err("There is a playlist with this title already, so nothing was made. Playlists that exist cannot be changed from here; choose another title.".into());
+            }
+            let id = tauri::async_runtime::block_on(app.plex.new_playlist(&server, title, &songs)).map_err(|e| failed(e.into()))?;
+            let count = if songs.len() == 1 { "1 song".into() } else { format!("{} songs", songs.len()) };
+            let _ = handle.emit("playlist", json!({ "id": id, "text": format!("{who} made the playlist “{title}” with {count}.") }));
+            let mut done = json!({ "playlist": title, "songs": songs.len(), "minutes": ask::length(&tracks) });
+            if !missing.is_empty() {
+                done["not_found"] = json!(missing);
+            }
+            Ok(done)
+        }
         "undo_queue_change" => {
             if lock(&app.queue).by_ai == 0 {
                 return Err("There is no change of yours to undo, or the listener has changed the queue since.".into());
@@ -193,6 +221,21 @@ fn answer(handle: &AppHandle, request: Request) -> Result<Value, String> {
         }
         _ => Err("This version of Tonearm does not know that tool.".into()),
     }
+}
+
+/// The songs of these ids, and the ids that are not in the library.
+fn owned(shelf: &Shelf, ids: &[String]) -> Result<(Vec<Track>, Vec<String>), String> {
+    if ids.is_empty() || ids.len() > MOST_SONGS {
+        return Err(format!("Give 1 to {MOST_SONGS} ids."));
+    }
+    let (tracks, missing) = shelf.by_ids(ids);
+    if tracks.is_empty() {
+        return Err("None of these ids is in the library, so nothing was changed. Use ids from search_library.".into());
+    }
+    if tracks.len() > MOST_SONGS {
+        return Err(format!("That is {} songs. At most {MOST_SONGS} at a time, so nothing was changed.", tracks.len()));
+    }
+    Ok((tracks, missing))
 }
 
 /// What plays and what comes next, as the listener sees it.

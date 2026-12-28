@@ -16,6 +16,13 @@ pub fn remaking() -> bool {
 }
 
 pub fn prepare(window: &WebviewWindow) {
+    if crate::settings::test_dir().is_some() {
+        // A new window lies above the others, so it is shown out of sight, sent to the bottom, and only then moved here.
+        let _ = window.set_position(tauri::PhysicalPosition::new(-9000, -9000));
+        let _ = window.show();
+        let _ = window.set_always_on_bottom(true);
+        let _ = window.center();
+    }
     // Until the page is drawn the window has the colour the page will have.
     let light = matches!(window.theme(), Ok(Theme::Light));
     let _ = window.set_background_color(Some(if light { Color(254, 252, 252, 255) } else { Color(28, 20, 20, 255) }));
