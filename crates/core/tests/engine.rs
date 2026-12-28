@@ -455,7 +455,8 @@ fn a_repeated_track_is_heard_to_its_end() {
 #[test]
 fn repeat_goes_round_the_queue_or_stays_on_one_track() {
     let dir = folder("repeat");
-    let item = |n: usize| wav(&dir.join(format!("{n}.wav")), &vec![0; 44100 * 2 + 8820 * n], 44100, 16);
+    // Half a second is on its way to the output when the next song begins, and so long its place is 0.
+    let item = |n: usize| wav(&dir.join(format!("{n}.wav")), &vec![0; 44100 * 5 + 8820 * n], 44100, 16); // 2.5 s
     let r = rig(&[("ao", "null")]);
     let e = &r.engine;
     e.set_repeat(Repeat::All).unwrap();
