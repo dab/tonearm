@@ -1,0 +1,15 @@
+diff --git a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -443,6 +443,11 @@ if features['cocoa']
+     main_fn_source = files('osdep/main-fn-mac.c')
+ endif
+ 
++# The sound output needs these as well, also without a window.
++if darwin and not features['cocoa']
++    sources += files('osdep/utils-mac.c')
++endif
++
+ if posix
+     if not get_option('fuzzers') and cc.has_function('fork', prefix : '#include <unistd.h>')
+         sources += files('osdep/subprocess-posix.c')

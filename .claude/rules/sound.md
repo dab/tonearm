@@ -19,7 +19,7 @@ paths:
 
 `tools/libmpv.sh` pins the versions. After changing one:
 
-1. Apply `shape.patch` and `ffmpeg.patch` again; they are made for the pinned versions.
+1. Apply `shape.patch`, `ffmpeg.patch` and `mac.patch` again; they are made for the pinned versions.
 2. Run all core tests. The engine tests compare every sample.
 3. Measure what the tests do not: the curve against theory, clicks while a band moves, and the time it takes at 192 kHz.
 4. Try a server that refuses the connection, and one that does not answer. Without `ffmpeg.patch`, Windows waits forever on the first.

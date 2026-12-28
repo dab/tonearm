@@ -65,14 +65,17 @@ cd "$work/mpv"
 # Tonearm's sound step: volume, equalizer and dither after the songs are joined.
 cp "$here"/mpv/shape.[ch] audio/out/
 grep -q shape.c meson.build || git apply "$here/mpv/shape.patch"
+# On a Mac mpv leaves out a file that its sound output needs, unless it also gets a window.
+grep -q "darwin and not features\[.cocoa" meson.build || git apply "$here/mpv/mac.patch"
 for name in libass libplacebo freetype2 fribidi harfbuzz; do
   printf '[wrap-file]\ndirectory = %s\n\n[provide]\ndependency_names = %s\n' "$name" "$name" > "subprojects/$name.wrap"
 done
 inside=
 for name in libass libplacebo freetype2 fribidi harfbuzz; do inside="$inside -D$name:default_library=static"; done
+# b_lundef: whatever is missing ends the build here, not the app later.
 [ -d build ] || LDFLAGS=$link PKG_CONFIG_PATH="$work/deps/lib/pkgconfig" meson setup build $meson --buildtype release --default-library shared \
   --force-fallback-for libass,libplacebo,freetype2,fribidi,harfbuzz $inside \
-  -Dauto_features=disabled -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dgl=disabled -Dbuild-date=false $sound \
+  -Db_lundef=true -Dauto_features=disabled -Dgpl=false -Dlibmpv=true -Dcplayer=false -Dgl=disabled -Dbuild-date=false $sound \
   -Dlibass:require-system-font-provider=false -Dlibplacebo:demos=false -Dlibplacebo:vulkan=disabled -Dlibplacebo:opengl=disabled
 ninja -C build > "$work/mpv.log" || { tail -40 "$work/mpv.log"; exit 1; }
 cp -L "build/$file" "$out/$file"
@@ -89,10 +92,11 @@ Tonearm plays music through libmpv, which is a separate file and not part of
 Tonearm's own code. You may replace it with your own build of libmpv: put a
 file with the same name in its place. It is free software under the GNU Lesser
 General Public License, version 2.1 or later, built without mpv's GPL parts.
-Tonearm adds its own volume, equalizer and dither to it, and on Windows corrects
-a mistake in FFmpeg's network code. These changes are in the folder tools/mpv,
-under the same licenses. You may modify it for your own use and reverse engineer
-Tonearm to debug such modifications.
+Tonearm adds its own volume, equalizer and dither to it, corrects a mistake in
+FFmpeg's network code on Windows, and adds a file that mpv leaves out on a Mac.
+These changes are in the folder tools/mpv, under the same licenses. You may
+modify it for your own use and reverse engineer Tonearm to debug such
+modifications.
 
 It was built with tools/libmpv.sh of Tonearm from this source code, whose
 licenses are in the files next to this one:
