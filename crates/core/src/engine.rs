@@ -491,7 +491,7 @@ impl Engine {
         let ao = self.mpv.get("current-ao")?;
         // Other back ends ignore the exclusive setting without saying so.
         let exclusive = self.mpv.flag("audio-exclusive")
-            && (["wasapi", "coreaudio", "coreaudio_exclusive", "pipewire"].contains(&ao.as_str())
+            && (["wasapi", "coreaudio_exclusive", "pipewire"].contains(&ao.as_str())
                 || (ao == "alsa" && s.device.starts_with("alsa/hw:")));
         Some(judge(&Facts {
             codec: item.codec.clone().or_else(|| self.mpv.get("audio-codec-name"))?,

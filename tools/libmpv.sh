@@ -67,6 +67,8 @@ cp "$here"/mpv/shape.[ch] audio/out/
 grep -q shape.c meson.build || git apply "$here/mpv/shape.patch"
 # On a Mac mpv leaves out a file that its sound output needs, unless it also gets a window.
 grep -q "darwin and not features\[.cocoa" meson.build || git apply "$here/mpv/mac.patch"
+# Pure mode on a Mac: DACs that take 24 bits, and an output that is really ours and given back.
+grep -q Tonearm audio/out/ao_coreaudio_exclusive.c || git apply "$here/mpv/pure.patch"
 for name in libass libplacebo freetype2 fribidi harfbuzz; do
   printf '[wrap-file]\ndirectory = %s\n\n[provide]\ndependency_names = %s\n' "$name" "$name" > "subprojects/$name.wrap"
 done
@@ -93,7 +95,8 @@ Tonearm's own code. You may replace it with your own build of libmpv: put a
 file with the same name in its place. It is free software under the GNU Lesser
 General Public License, version 2.1 or later, built without mpv's GPL parts.
 Tonearm adds its own volume, equalizer and dither to it, corrects a mistake in
-FFmpeg's network code on Windows, and adds a file that mpv leaves out on a Mac.
+FFmpeg's network code on Windows, and on a Mac adds a file that mpv leaves out
+and corrects how an output is opened for one app alone.
 These changes are in the folder tools/mpv, under the same licenses. You may
 modify it for your own use and reverse engineer Tonearm to debug such
 modifications.

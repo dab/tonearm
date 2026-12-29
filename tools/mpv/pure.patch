@@ -1,0 +1,255 @@
+diff --git a/audio/out/ao_coreaudio_exclusive.c b/audio/out/ao_coreaudio_exclusive.c
+index 6dac7c0..f3875ad 100644
+--- a/audio/out/ao_coreaudio_exclusive.c
++++ b/audio/out/ao_coreaudio_exclusive.c
+@@ -81,6 +81,12 @@ struct priv {
+ 
+     bool changed_mixing;
+ 
++    // Tonearm: 24 bit integers, which mpv has no format for; made from s32.
++    struct ao_convert_fmt convert;
++
++    // Tonearm: s16 for a device that takes no more, behind a float stream.
++    bool widen;
++
+     atomic_bool reload_requested;
+ 
+     uint64_t hw_latency_ns;
+@@ -171,7 +177,10 @@ static OSStatus render_cb_compressed(
+     struct priv *p   = ao->priv;
+     AudioBuffer buf  = out_data->mBuffers[p->stream_idx];
+     int requested    = buf.mDataByteSize;
+-    int sstride      = p->spdif_hack ? 4 * ao->channels.num : ao->sstride;
++    bool widen       = p->spdif_hack || p->widen;
++    int sstride      = widen ? 4 * ao->channels.num : ao->sstride;
++    if (p->convert.dst_bits)
++        sstride = p->convert.dst_bits / 8 * ao->channels.num;
+ 
+     int pseudo_frames = requested / sstride;
+ 
+@@ -185,9 +194,14 @@ static OSStatus render_cb_compressed(
+     end += p->hw_latency_ns + ca_get_latency(ts)
+         + ca_frames_to_ns(ao, pseudo_frames);
+ 
++    if (p->convert.dst_bits) {
++        ao_read_data_converted(ao, &p->convert, &buf.mData, pseudo_frames, end);
++        return noErr;
++    }
++
+     ao_read_data(ao, &buf.mData, pseudo_frames, end, NULL, true, true);
+ 
+-    if (p->spdif_hack)
++    if (widen)
+         bad_hack_mygodwhy(buf.mData, pseudo_frames * ao->channels.num);
+ 
+     return noErr;
+@@ -266,8 +280,15 @@ static int find_best_format(struct ao *ao, AudioStreamBasicDescription *out_fmt)
+ 
+         ca_print_asbd(ao, "- ", stream_asbd);
+ 
+-        if (!out_fmt->mFormatID || ca_asbd_is_better(&asbd, out_fmt, stream_asbd))
++        if (!out_fmt->mFormatID || ca_asbd_is_better(&asbd, out_fmt, stream_asbd)) {
++            // Tonearm: of two equal ones take that without the system's float
++            // stream before it, so that the samples arrive as they are.
++            if ((out_fmt->mFormatFlags & kAudioFormatFlagIsNonMixable) &&
++                !(stream_asbd->mFormatFlags & kAudioFormatFlagIsNonMixable) &&
++                ca_asbd_is_better(&asbd, stream_asbd, out_fmt))
++                continue;
+             *out_fmt = *stream_asbd;
++        }
+     }
+ 
+     talloc_free(formats);
+@@ -282,6 +303,35 @@ coreaudio_error:
+     return -1;
+ }
+ 
++// Tonearm: how to hand over 24 bit integers, alone or in 32 bits.
++static bool find_conversion(struct ao *ao, struct ao_convert_fmt *out)
++{
++    struct priv *p = ao->priv;
++    AudioStreamBasicDescription *f = &p->stream_asbd;
++    uint32_t bad = kAudioFormatFlagIsFloat | kAudioFormatFlagIsBigEndian |
++                   kAudioFormatFlagIsNonInterleaved;
++
++    if (f->mFormatID != kAudioFormatLinearPCM || f->mBitsPerChannel != 24 ||
++        (f->mFormatFlags & bad) || !f->mChannelsPerFrame ||
++        !(f->mFormatFlags & kAudioFormatFlagIsSignedInteger))
++        return false;
++
++    int bytes = f->mBytesPerFrame / f->mChannelsPerFrame;
++    if ((bytes != 3 && bytes != 4) ||
++        bytes * f->mChannelsPerFrame != f->mBytesPerFrame)
++        return false;
++
++    bool high = f->mFormatFlags & kAudioFormatFlagIsAlignedHigh;
++    *out = (struct ao_convert_fmt){
++        .src_fmt  = AF_FORMAT_S32,
++        .channels = f->mChannelsPerFrame,
++        .dst_bits = bytes * 8,
++        .pad_msb  = bytes == 4 && !high ? 8 : 0,
++        .pad_lsb  = bytes == 4 && high ? 8 : 0,
++    };
++    return ao_can_convert_inplace(out);
++}
++
+ static int init(struct ao *ao)
+ {
+     struct priv *p = ao->priv;
+@@ -317,26 +367,40 @@ static int init(struct ao *ao)
+         MP_WARN(ao, "device is not alive\n");
+ 
+     err = ca_lock_device(p->device, &p->hog_pid);
+-    CHECK_CA_WARN("failed to set hogmode");
+-
+-    err = ca_disable_mixing(ao, p->device, &p->changed_mixing);
+-    CHECK_CA_WARN("failed to disable mixing");
++    // Tonearm: who asks for the device alone must not get it shared.
++    CHECK_CA_ERROR_L(coreaudio_error_nounlock, "failed to set hogmode");
+ 
+     if (select_stream(ao) < 0)
+         goto coreaudio_error;
+ 
+-    AudioStreamBasicDescription hwfmt;
+-    if (find_best_format(ao, &hwfmt) < 0)
+-        goto coreaudio_error;
+-
++    // Tonearm: before the mixing, which can change the format as well.
+     err = CA_GET(p->stream, kAudioStreamPropertyPhysicalFormat,
+                  &p->original_asbd);
+     CHECK_CA_ERROR("could not get stream's original physical format");
+ 
++    err = ca_disable_mixing(ao, p->device, &p->changed_mixing);
++    CHECK_CA_WARN("failed to disable mixing");
++
++    AudioStreamBasicDescription hwfmt;
++    if (find_best_format(ao, &hwfmt) < 0)
++        goto coreaudio_error;
++
+     // Even if changing the physical format fails, we can try using the current
+     // virtual format.
+     ca_change_physical_format_sync(ao, p->stream, hwfmt);
+ 
++    // Tonearm: that does not notice when only the mixing is still to change.
++    AudioStreamBasicDescription physical = {0};
++    for (int n = 0; n < 25; n++) {
++        err = CA_GET(p->stream, kAudioStreamPropertyPhysicalFormat, &physical);
++        CHECK_CA_ERROR("could not get stream's physical format");
++        if (!((physical.mFormatFlags ^ hwfmt.mFormatFlags) &
++              kAudioFormatFlagIsNonMixable))
++            break;
++        mp_sleep_ns(MP_TIME_MS_TO_NS(20));
++    }
++    ca_print_asbd(ao, "physical format", &physical);
++
+     if (!ca_init_chmap(ao, p->device))
+         goto coreaudio_error;
+ 
+@@ -353,6 +417,22 @@ static int init(struct ao *ao)
+ 
+     int new_format = ca_asbd_to_mp_format(&p->stream_asbd);
+ 
++    if (!new_format && find_conversion(ao, &p->convert)) {
++        MP_VERBOSE(ao, "converting s32 to 24 bit in %d\n", p->convert.dst_bits);
++        new_format = AF_FORMAT_S32;
++    }
++
++    // Tonearm: the float stream hides that the device takes fewer bits.
++    if (new_format == AF_FORMAT_FLOAT && !p->spdif_hack &&
++        af_fmt_is_pcm(ao->format) &&
++        !(physical.mFormatFlags & kAudioFormatFlagIsFloat) &&
++        physical.mBitsPerChannel < 24)
++    {
++        MP_VERBOSE(ao, "the device takes %d bit\n", (int)physical.mBitsPerChannel);
++        p->widen = true;
++        new_format = AF_FORMAT_S16;
++    }
++
+     // If both old and new formats are spdif, avoid changing it due to the
+     // imperfect mapping between mp and CA formats.
+     if (!(af_fmt_is_spdif(ao->format) && af_fmt_is_spdif(new_format)))
+@@ -368,6 +448,7 @@ static int init(struct ao *ao)
+     if (ao->channels.num != p->stream_asbd.mChannelsPerFrame) {
+         ca_get_active_chmap(ao, p->device, p->stream_asbd.mChannelsPerFrame,
+                             &ao->channels);
++        p->convert.channels = ao->channels.num;
+     }
+     if (!ao->channels.num) {
+         MP_ERR(ao, "number of channels changed, and unknown channel layout!\n");
+@@ -405,6 +486,11 @@ static int init(struct ao *ao)
+ coreaudio_error:
+     err = enable_property_listener(ao, false);
+     CHECK_CA_WARN("can't remove format change listener");
++    // Tonearm: leave the device as it was found.
++    err = ca_enable_mixing(ao, p->device, p->changed_mixing);
++    CHECK_CA_WARN("can't re-enable mixing");
++    if (p->original_asbd.mFormatID)
++        ca_change_physical_format_sync(ao, p->stream, p->original_asbd);
+     err = ca_unlock_device(p->device, &p->hog_pid);
+     CHECK_CA_WARN("can't release hog mode");
+ coreaudio_error_nounlock:
+@@ -425,12 +511,13 @@ static void uninit(struct ao *ao)
+     err = AudioDeviceDestroyIOProcID(p->device, p->render_cb);
+     CHECK_CA_WARN("failed to remove device render callback");
+ 
+-    if (!ca_change_physical_format_sync(ao, p->stream, p->original_asbd))
+-        MP_WARN(ao, "can't revert to original device format\n");
+-
++    // Tonearm: the format last, as the mixing can change it.
+     err = ca_enable_mixing(ao, p->device, p->changed_mixing);
+     CHECK_CA_WARN("can't re-enable mixing");
+ 
++    if (!ca_change_physical_format_sync(ao, p->stream, p->original_asbd))
++        MP_WARN(ao, "can't revert to original device format\n");
++
+     err = ca_unlock_device(p->device, &p->hog_pid);
+     CHECK_CA_WARN("can't release hog mode");
+ }
+diff --git a/audio/out/ao_coreaudio_utils.c b/audio/out/ao_coreaudio_utils.c
+index 8ff76a8..d7fc147 100644
+--- a/audio/out/ao_coreaudio_utils.c
++++ b/audio/out/ao_coreaudio_utils.c
+@@ -353,10 +353,24 @@ coreaudio_error:
+ 
+ OSStatus ca_lock_device(AudioDeviceID device, pid_t *pid)
+ {
+-    *pid = getpid();
+-    OSStatus err = CA_SET(device, kAudioDevicePropertyHogMode, pid);
+-    if (err != noErr)
+-        *pid = -1;
++    // Tonearm: setting this property gives the device back if we have it
++    // already, whatever the value. So look first, and look again afterwards:
++    // if another app has it, setting it changes nothing and is no error.
++    pid_t me = getpid(), owner = -1;
++    OSStatus err = CA_GET(device, kAudioDevicePropertyHogMode, &owner);
++    if (err == noErr && owner != me) {
++        pid_t wanted = me;
++        err = CA_SET(device, kAudioDevicePropertyHogMode, &wanted);
++        for (int n = 0; err == noErr && n < 25; n++) {
++            err = CA_GET(device, kAudioDevicePropertyHogMode, &owner);
++            if (owner != -1)
++                break;
++            mp_sleep_ns(MP_TIME_MS_TO_NS(20));
++        }
++    }
++    if (err == noErr && owner != me)
++        err = kAudioDevicePermissionsError;
++    *pid = err == noErr ? me : -1;
+ 
+     return err;
+ }
+@@ -365,7 +379,13 @@ OSStatus ca_unlock_device(AudioDeviceID device, pid_t *pid)
+ {
+     if (*pid == getpid()) {
+         *pid = -1;
+-        return CA_SET(device, kAudioDevicePropertyHogMode, &pid);
++        // Tonearm: only if we still have it, or this would take it again.
++        pid_t owner = -1;
++        OSStatus err = CA_GET(device, kAudioDevicePropertyHogMode, &owner);
++        if (err != noErr || owner != getpid())
++            return err;
++        owner = -1;
++        return CA_SET(device, kAudioDevicePropertyHogMode, &owner);
+     }
+     return noErr;
+ }
