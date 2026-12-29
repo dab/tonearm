@@ -1,4 +1,6 @@
 // The window has no title bar of the system: our own buttons, moving, sizing, and nothing under the buttons.
+import fs from 'node:fs';
+import path from 'node:path';
 import { scene, wait, windows } from './app.mjs';
 
 const seenByWindows = app => JSON.parse(windows(app));
@@ -46,11 +48,38 @@ scene('The buttons and edges do what they do everywhere', async app => {
   await app.play(); await app.realSize(); await wait(300);
   let w = seenByWindows(app); const edges = w => [w.left, w.right, w.top, w.bottom, w.corner].join();
   await app.is('it can be sized, snapped and minimised', w.canSize && w.canMaximise && w.canMinimise); await app.is('each edge sizes it: ' + edges(w), edges(w) === '10,11,12,15,17'); await app.is('it has no title bar', w.height - w.inside[1] <= 36);
-  await app.click('#maximise'); await app.until('large', () => $('window').classList.contains('large') && $('maximise').dataset.tip === 'Restore'); await wait(400); w = seenByWindows(app);
+  await app.click('#maximise'); await app.until('large', () => $('window').classList.contains('large') && $('maximise').dataset.tip === 'Restore' && $('maximise').ariaLabel === 'Restore'); await wait(400); w = seenByWindows(app);
   await app.is('it leaves the taskbar free', w.large && Math.abs(w.inside[0] - w.area[0]) <= 1 && Math.abs(w.inside[1] - w.area[1]) <= 1); await app.is('the very corner closes', () => document.elementFromPoint(innerWidth - 1, 0)?.closest('#close') !== null);
   await app.click('#maximise'); await app.until('small again', () => !$('window').classList.contains('large')); await app.is('then the corner does not close', () => !document.elementFromPoint(innerWidth - 1, 0)?.closest('#close'));
   await app.invoke('full_screen', { on: true }); await app.until('full screen: no buttons, no moving', () => $('app').classList.contains('full') && !$('window').checkVisibility() && one('header').dataset.tauriDragRegion === 'false');
   await app.invoke('full_screen', { on: false }); await app.until('and back', () => $('window').checkVisibility() && one('header').dataset.tauriDragRegion === 'deep'); await wait(300); await app.is('the edges are as before', edges(seenByWindows(app)) === '10,11,12,15,17');
   await app.click('#minimise'); await app.until('minimised, and it plays on', async () => await window.__TAURI__.window.getCurrentWindow().isMinimized() && (await status()).playing);
   const gone = new Promise(r => app.program.once('exit', r)); app.js(() => $('close').click()).catch(() => {}); await app.is('Close ends the program', await Promise.race([gone, wait(5000).then(() => 'no')]) === 0);
+});
+
+scene('The window opens where it was, as large as it was', async app => {
+  const file = path.join(app.dir, 'settings.dev.json'), kept = () => JSON.parse(fs.readFileSync(file)).window;
+  const keeps = async (what, f) => { for (let i = 0; i < 60; i++, await wait(50)) if (f(kept())) return; await app.is(`${what} is kept: ${JSON.stringify(kept())}`, false); };
+  const place = () => seenByWindows(app).place.join();
+  await app.is('its button has a name', () => $('maximise').ariaLabel === 'Maximise');
+
+  // Closed at once after it was moved, before it was still for long.
+  const small = JSON.parse(windows(app, '-move', '140,90,900,640')).place.join(), gone = new Promise(r => app.program.once('exit', r));
+  app.js(() => $('close').click()).catch(() => {}); await gone;
+  await app.restart(); await app.is(`the same place: ${small}, and now ${place()}`, place() === small);
+
+  // Maximised, and then the computer goes off.
+  await app.click('#maximise'); await app.until('it is large', () => $('window').classList.contains('large')); await keeps('large', w => w.large);
+  await app.restart(); await app.until('it opens large', () => $('window').classList.contains('large') && $('maximise').ariaLabel === 'Restore');
+  let w = seenByWindows(app); await app.is('Windows says so too', w.large); await app.is('but it is not in front of the others', !w.front);
+  await app.click('#maximise'); await app.until('it is small', () => !$('window').classList.contains('large')); await wait(400); await app.is(`it still knows its place: ${small}, and now ${place()}`, place() === small);
+  await keeps('small', w => !w.large);
+
+  // Full screen is not for the next time.
+  await app.invoke('full_screen', { on: true }); await app.until('full screen', () => $('app').classList.contains('full')); await wait(900);
+  await app.restart(); await app.is(`not in full screen: ${place()}`, place() === small && await app.js(() => !$('app').classList.contains('full')));
+
+  // The screen where it was is no longer there.
+  const s = JSON.parse(fs.readFileSync(file)); s.window.x = -30000; fs.writeFileSync(file, JSON.stringify(s));
+  await app.restart(); w = seenByWindows(app); await app.is(`it is on a screen that is there, in its size: ${w.place}`, w.place[0] >= 0 && w.place[1] >= 0 && w.place.slice(2).join() === small.split(',').slice(2).join());
 });

@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use tonearm_core::engine::{Profile, Repeat, SYSTEM_DEVICE};
 use tonearm_core::eq::Eq;
 
+use crate::window::Place;
+
 /// A server on this network that is used without a Plex account.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Local {
@@ -34,6 +36,7 @@ pub struct Settings {
     pub ai: bool,
     /// The folder with the photos for the visualizer Drift.
     pub photos: Option<PathBuf>,
+    pub window: Option<Place>,
     #[serde(skip)]
     path: PathBuf,
 }
@@ -51,6 +54,7 @@ impl Default for Settings {
             repeat: Repeat::Off,
             ai: false,
             photos: None,
+            window: None,
             path: PathBuf::new(),
         }
     }

@@ -1201,7 +1201,7 @@ fn main() {
                 }),
             )?;
             if let Some(window) = app.get_webview_window("main") {
-                window::prepare(&window);
+                window::prepare(&window, settings.window);
             }
             // A DAC that is switched off keeps its place; until it returns, nothing plays elsewhere.
             engine.set_output(&settings.device, settings.profile(&settings.device), &settings.equalizer(&settings.device))?;

@@ -1139,7 +1139,7 @@ $('close').onclick = () => frame.close();
 const drawLarge = on => {
   $('window').classList.toggle('large', on);
   $('maximise').dataset.tip = on ? 'Restore' : 'Maximise';
-  $('maximise').setAttribute('aria-label', $('maximise').title);
+  $('maximise').setAttribute('aria-label', $('maximise').dataset.tip);
 };
 
 // ---- Visualizers: in the place of the cover, chosen as in Plexamp
