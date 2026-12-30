@@ -131,7 +131,7 @@ Keep the names of the files: `README.md` links to them.
 
 - The page is built into the program. After a change in `ui/` alone, cargo may see nothing to do: `touch app/src/main.rs`, then build.
 - mpv refuses unknown options and values, and we pass that on as an error. Try a new one against the libmpv in `vendor/`, not against what mpv's website says.
-- The visualizers read the song through a second, silent mpv (`tap.rs`). Never put a filter for them into the player's own chain; that would end bit-perfect output.
+- The visualizers read the song through a second, silent mpv (`tap.rs`). Never put a filter for them into the player's own chain; that would end bit-perfect output. Beats and bars come from a small model (`beat.rs`, `crates/core/models`), new parts from `outline.rs`; try changes there on real songs with `--example hear_song`, because made-up ones are too easy.
 - `crates/core/src/headphones.tsv` is made by `tools/headphones.mjs`. Do not edit it by hand.
 - Windows: the web view sometimes ends by itself in its first seconds. The app then makes its window anew, and the page tests play the scene again and say so. Look closer only when it is always the same scene.
 - Windows: a web view that outlives its app keeps port and folder busy. Drive a debug build with `stdio: 'ignore'` and end it when done, as `tools/pictures/make.mjs` does.

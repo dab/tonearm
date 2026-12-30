@@ -12,9 +12,24 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 
-# Dependencies are optimised even in dev builds; our own code stays quick to compile.
 [profile.dev]
 debug = 1
+
+# What runs the model that hears the beat is optimised even in dev builds: without that it is far too slow to keep up.
+[profile.dev.package.rten]
+opt-level = 3
+[profile.dev.package.rten-base]
+opt-level = 3
+[profile.dev.package.rten-gemm]
+opt-level = 3
+[profile.dev.package.rten-simd]
+opt-level = 3
+[profile.dev.package.rten-tensor]
+opt-level = 3
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

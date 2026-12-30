@@ -58,7 +58,7 @@ Click the cover to turn it into a visualizer, and right-click to choose one: Mag
 
 Classic, Silk and Mirror are in the spirit of the visualizers of the nineties: the wave of the music draws a shape, and all that was drawn before streams away from it. Shapes, streams and colours change where a bar begins. Classic has strong colours of its own. Silk and Mirror use those of the cover, one with light and shadow like cloth, the other folded like a kaleidoscope.
 
-Drift shows your own photos instead. Choose a folder with JPEG, PNG or WebP files. It is a calm slideshow: one photo at a time, as large as the picture, while the view slowly moves closer, away or along it. Every photo stays for at least eight seconds, and then the next one comes softly where the music changes, or where a bar begins. Nothing else moves with the music. Photos are only read, and stay on your computer.
+Drift shows your own photos instead. Choose a folder with JPEG, PNG or WebP files. It is a calm slideshow: one photo at a time, as large as the picture, while the view slowly moves closer, away or along it. A photo stays for four to six seconds or so, a whole number of bars where the music has a beat, and a new part of the song brings a new photo. Nothing else moves with the music. Photos are only read, and stay on your computer.
 
 <img src="docs/playing.webp" width="49%" alt="Now Playing: the cover, with the queue beside it"> <img src="docs/magnet.webp" width="49%" alt="The same view with the visualizer Magnet in the place of the cover">
 
@@ -135,6 +135,7 @@ Tonearm is free under the [MIT license](LICENSE). It is an independent project, 
 
 - Music plays through [mpv](https://mpv.io)'s library, a separate file under the LGPL. Tonearm's changes to it are in [`tools/mpv`](tools/mpv), under the same license.
 - Headphone presets come from [AutoEq](https://github.com/jaakkopasanen/AutoEq), under [MIT](licenses/AutoEq.txt), and the people whose measurements it is built on.
+- Beats and bars for the visualizers are found by the small model of [Beat This!](https://github.com/CPJKU/beat_this), converted by [beat-this-rs](https://github.com/danigb/beat-this-rs), both under [MIT](licenses/Beat-This.txt). It runs on your computer.
 - The font is Instrument Sans, under the [SIL Open Font License](ui/fonts/LICENSE).
 
 The music, names and covers in the pictures are made up.

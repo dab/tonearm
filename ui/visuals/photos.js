@@ -1,5 +1,5 @@
-// What a visualizer with the listener's own photos needs: photos that are ready before their time, the moments
-// of a song at which another should come, and light that is added up as light.
+// What a visualizer with the listener's own photos needs: photos that are ready before their time, the places
+// in a song at which another should come, and light that is added up as light.
 
 export const mix = (a, b, x) => a + (b - a) * x, between = (v, low, high) => Math.min(high, Math.max(low, v));
 export const ease = x => x * x * x * (x * (x * 6 - 15) + 10), sum = l => l.reduce((a, b) => a + b, 0);
@@ -90,28 +90,96 @@ export const album = ({ gl, keep, later }, { photos, photo }, shown, busy) => {
   };
 };
 
-// ---- When: a photo has its time, and then goes at the best moment the music offers
+// ---- When: photos come with the bars of the music
 
 // A picture is seen a moment after it is drawn.
 const SCREEN = .015;
 
-/** Seconds for which nothing changes, whatever the music does: a photo wants to be looked at. It goes in the time after that, which is as long. */
-export const least = energy => mix(12, FLOOR, energy);
-const FLOOR = 8; // and for a big moment or another song this is enough
+const SHORT = 3.5, LONG = 8.2; // seconds a photo stays, at least and as a rule at most
+
+/** What is known of a song around the place that is heard, asked for about once a second; `fresh` is called when there is more. */
+const listener = (outline, fresh) => {
+  let asked = -1e9, asking = false, song = null;
+  return f => {
+    const now = performance.now();
+    if (!asking && now - asked > 900 && f.reading) {
+      asking = true; asked = now;
+      outline({ reading: f.reading, place: f.place }).then(o => { if (o) { song = o; fresh(o); } }, () => {}).finally(() => { asking = false; });
+    }
+    return song?.reading === f.reading ? song : null;
+  };
+};
 
 /**
- * `rest` tells for a liveliness how many seconds nothing changes, and `floor` how many are enough for a big moment;
- * the usual ones are those of a photo. `length` tells how long the song is.
+ * When the photos of a slideshow change: every four to six seconds or so, always a whole number of bars, and so that a new
+ * part of the song begins with a new photo. `length` tells how long the song is, `lead` how many seconds before the beat
+ * a change has to begin.
  */
-export const moments = (outline, { rest: resting = least, floor = FLOOR, length = () => 0 }) => {
-  let song = null, asked = -1e9, asking = false, reading = 0, last = 0, place = 0, next = null, opening = null, big = -1e9, struck = -1e9;
-  const level = (from, to) => { const l = song.loud.slice(Math.max(0, Math.round((from - song.from) / song.step)), Math.max(1, Math.round((to - song.from) / song.step))); return l.length ? sum(l) / l.length : -70; };
-  const listen = f => {
-    const now = performance.now();
-    if (asking || now - asked < 900 || !f.reading) return;
-    asking = true; asked = now;
-    outline({ reading: f.reading, place: f.place }).then(o => { if (o) { song = prepare(o); if (next && next.at - place > 1.5) next = null; } }, () => {}).finally(() => { asking = false; });
+export const slides = (outline, { length = () => 0, lead = 0 }) => {
+  let song = null, reading = 0, last = 0, place = 0, next = null;
+  const listen = listener(outline, () => { if (next && next.at - place > 1.5 + lead) next = null; });
+  /** What a photo that stays this long costs, next to the usual time. */
+  const cost = (stays, usual) => stays < SHORT ? 9 : 1.6 * Math.abs(Math.log2(stays / usual)) ** 1.3 + 3 * Math.max(0, stays - LONG);
+  const planned = f => {
+    const soon = Math.max(place + lead + .05, last + SHORT), end = (length() || Infinity) - 4, want = mix(5.6, 4.4, f.energy);
+    // The last photo of a song waits for the next one, which brings another.
+    if (end < soon) return { at: Infinity, until: end + 4 };
+    const near = song?.bars.filter(b => Math.abs(b.at - place) < 20) ?? [], gaps = near.slice(1).map((b, i) => b.at - near[i].at).sort((a, b) => a - b);
+    // One, two, four or eight bars, whichever is about five seconds. Threes would soon fall beside the lines of the music.
+    let usual = gaps[gaps.length >> 1] || want;
+    if (gaps.length) { while (usual < 3.6) usual *= 2; while (usual > 7.2) usual /= 2; }
+    // Where it may change, and what for. Where no bar is known, the music may still turn, or something is struck hard.
+    const places = [], free = at => at > soon && at < end, lone = at => !song.bars.some(b => Math.abs(b.at - at) < 3);
+    if (song) {
+      for (const b of song.bars) if (free(b.at)) places.push({ at: b.at, worth: 2.2 * b.new + b.four + .45 * b.two });
+      for (const t of song.turns) if (free(t.at) && lone(t.at)) places.push({ at: t.at, worth: 1.6 });
+      for (const [at, strength] of song.hits) if (free(at) && strength > .55 && lone(at)) places.push({ at, worth: .4 * strength - .4 });
+      places.sort((a, b) => a.at - b.at);
+    }
+    // The best row of changes as far as the song is known. Only the first of them is used, and by the next time more is known.
+    places.forEach((p, i) => {
+      p.sum = p.worth - cost(p.at - last, usual); p.first = p;
+      for (let k = i - 1; k >= 0 && p.at - places[k].at < 12; k--) { const sum = places[k].sum + p.worth - cost(p.at - places[k].at, usual); if (sum > p.sum) { p.sum = sum; p.first = places[k].first; } }
+    });
+    const best = places.filter(p => p.at > places.at(-1).at - usual * 1.05).reduce((a, p) => p.sum > (a?.sum ?? -1e9) ? p : a, null)?.first;
+    // Where nothing in the music stands out, the time alone has to do.
+    const plain = Math.max(soon, last + usual);
+    return { at: best && best.at < Math.max(plain, last + LONG) + 2 ? best.at : Math.min(plain, end) };
   };
+  return {
+    /** Seconds until the next change, as far as that is known. */
+    get left() { return next ? (next.until ?? next.at) - place : null; },
+    /** The picture has changed on its own; count from here. */
+    now() { last = place; next = null; },
+    /** Whether the next photo has to begin to come now. When none is `ready`, it comes at the next good place. */
+    frame(f, ready = true) {
+      // Another song or another place in this one: what was planned is off, but the photo keeps the time it has had.
+      const other = reading && f.reading !== reading, before = place, shown = before - last;
+      place = f.place; reading = f.reading; song = listen(f);
+      if (other || Math.abs(place - before) > 1.5) {
+        next = null; last = place - shown;
+        if (!other || place > 3 || shown < SHORT || !ready) return false;
+        last = place;
+        return true;
+      }
+      if (!f.playing) return false;
+      next ??= planned(f);
+      if (place < next.at - lead - SCREEN) return false;
+      if (ready) last = next.at;
+      next = null;
+      return ready;
+    },
+  };
+};
+
+/**
+ * For a picture that moves with the music: its beats, and when it should become another one. `rest` tells for a liveliness
+ * how many seconds nothing changes, `floor` how many are enough for a big moment, and `length` how long the song is.
+ */
+export const moments = (outline, { rest: resting, floor, length = () => 0 }) => {
+  let song = null, reading = 0, last = 0, place = 0, next = null, opening = null, big = -1e9, struck = -1e9;
+  const level = (from, to) => { const l = song.loud.slice(Math.max(0, Math.round((from - song.from) / song.step)), Math.max(1, Math.round((to - song.from) / song.step))); return l.length ? sum(l) / l.length : -70; };
+  const listen = listener(outline, o => { song = prepare(o); if (next && next.at - place > 1.5) next = null; });
   /** Adds the places where something may happen: the beats, and the hard hits where there is no beat. */
   const prepare = o => {
     const beats = o.beats.map(([at, strength, first]) => ({ at, strength, first })), near = at => beats.some(b => Math.abs(b.at - at) < 1.3);

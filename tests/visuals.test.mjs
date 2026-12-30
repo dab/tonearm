@@ -135,34 +135,44 @@ scene('Drift is a calm slideshow: the next photo comes softly when the music ope
   await watched(app); await app.invoke('set_volume', { volume: 0, save: false }); hangUp(app, 96, true); await app.play(); await app.view(true); await choose(app, 'Drift'); await on(app);
   await app.invoke('seek', { seconds: 19 }); await app.until('it plays from there', () => window.place > 20 && window.place < 24); await photoSeen(app, 'a photo'); await app.until('the music is about to open up', () => window.place > 26);
   const rows = [...await app.js(changes, 4000), ...await app.js(changes, 4000)].filter(([at]) => at > 26.2), mean = l => l.reduce((x, r) => x + r[1], 0) / l.length, most = l => Math.max(...l.map(r => r[1]));
-  const fade = rows.filter(([at]) => at > 30 && at < 31), calm = rows.filter(([at]) => at < 29.9 || at > 31.3), part = (from, to) => mean(calm.filter(([at]) => at % .5 >= from && at % .5 < to)); // a beat every half second
+  // A photo stays for two bars here, which are four seconds. The one that comes at 0:30 is half there on the beat.
+  const fade = rows.filter(([at]) => at > 29.65 && at < 30.35), calm = rows.filter(([at]) => (at + 2) % 4 > .55 && (at + 2) % 4 < 3.45), part = (from, to) => mean(calm.filter(([at]) => at % .5 >= from && at % .5 < to)); // a beat every half second
+  const share = fade.filter(([at]) => at < 30).reduce((a, r) => a + r[1], 0) / fade.reduce((a, r) => a + r[1], 0); await app.is(`half of it before the beat, half after: ${share.toFixed(2)}`, share > .3 && share < .7);
   await app.is(`another photo comes at 0:30 (${mean(fade).toFixed(2)}), and not before or after (${mean(calm).toFixed(2)})`, mean(fade) > .3 && mean(fade) > 2 * mean(calm));
   await app.is(`it comes softly: at most ${most(fade).toFixed(1)} from one frame to the next`, most(fade) < 25);
   const beat = part(0, .17), rest = part(.25, .5); await app.is(`as much moves on a beat (${beat.toFixed(3)}) as between two (${rest.toFixed(3)})`, Math.abs(beat - rest) < .1 + .2 * rest);
   const camera = await app.js(() => window.camera);
   // Before it opens up, and in the loud part after it, which has the strong beats.
-  for (const [from, to] of [[26.2, 29.9], [31.3, 34]]) {
+  for (const [from, to] of [[26.6, 29.5], [30.6, 33.4]]) {
     const speeds = camera.map((c, i) => i && c[0] > from && c[0] < to ? (Math.hypot(c[2] - camera[i - 1][2], c[3] - camera[i - 1][3]) + Math.abs(Math.log(c[4] / camera[i - 1][4]))) / c[1] : 0).filter(Boolean), usual = speeds.toSorted((a, b) => a - b)[speeds.length >> 1];
     await app.is(`the camera keeps its speed from ${from} to ${to}: ${Math.min(...speeds).toFixed(4)} to ${Math.max(...speeds).toFixed(4)}`, speeds.length > 60 && usual > .002 && speeds.every(v => Math.abs(v - usual) < .25 * usual));
   }
   const m = await app.js(meter, 4000); await app.is(`no flashes: ${JSON.stringify(m)}`, m.frames > 60 && m.flashes < 1);
 }, { music: true, long: true });
 
-scene('A photo keeps its time however often the music turns, and goes where a bar begins', async app => {
-  // Music that turns every four seconds, 120 beats a minute, and opens up at 1:00. Two minutes of it, as fast as it goes.
+scene('A photo stays for four to six seconds or so, in whole bars, and a new part of the song brings a new one', async app => {
+  // Made-up songs of two minutes, as fast as they go. Bars begin at .7; the parts begin at these bars.
   const told = await app.js(async () => {
-    const { moments } = await import(new URL('./visuals/photos.js', location.href)), turns = []; for (let at = 4; at < 120; at += 4) turns.push({ at, lift: at === 60 ? 12 : at % 8 ? 3 : -3, clear: 2 });
-    const song = { reading: 1, from: 0, until: 120, step: .25, loud: Array.from({ length: 480 }, (_, i) => i < 240 ? -25 : -12), beats: Array.from({ length: 240 }, (_, i) => [i / 2, i % 4 ? .5 : 1, i % 4 === 0]), hits: [], turns };
-    const m = moments(async () => song, { length: () => 120 }), f = { reading: 1, place: 0, playing: true, energy: 1, loudest: -12 }, at = []; m.frame(f); await new Promise(r => setTimeout(r, 50)); m.now();
-    for (; f.place < 100; f.place += 1 / 60) if (m.frame(f).change) at.push(f.place);
-    // The listener goes on to the next song: a photo that has just come stays, one that had its time goes.
-    const next = after => { const was = at.length; for (const end = f.place + 40; f.place < end && at.length === was; f.place += 1 / 60) if (m.frame(f).change) at.push(f.place); for (let i = 0; i < after * 60; i++) { m.frame(f); f.place += 1 / 60; } f.reading++; f.place = 0; return !!m.frame(f).change; };
-    return { at, young: next(3), old: next(8.2) };
+    const { slides } = await import(new URL('./visuals/photos.js', location.href));
+    const play = async (bar, parts, o = {}) => {
+      const first = parts.find(p => p > 0) ?? 0, bars = Array.from({ length: bar ? Math.floor(119 / bar) : 0 }, (_, i) => ({ at: .7 + i * bar, new: parts.includes(i) ? .8 : 0, four: (i - first) % 4 ? .05 : .8, two: (i - first) % 4 === 2 || (i - first) % 4 === -2 ? .8 : .05 }));
+      const song = { reading: 1, bars, hits: [], turns: [], ...o.song }, m = slides(async () => song, { length: () => 120, lead: .4 }), f = { reading: 1, place: 0, playing: true, energy: .5 }, at = [];
+      m.frame(f); await new Promise(r => setTimeout(r, 20)); m.now();
+      for (; f.place < 119.9; f.place += 1 / 60) if (m.frame(f, !(f.place > o.gone?.[0] && f.place < o.gone?.[1]))) at.push(f.place + .4);
+      // The next song brings another photo when this one had its time.
+      f.reading = 2; f.place = 0; return { at, next: m.frame(f), stayed: 120 - at.at(-1) };
+    };
+    return { even: await play(2, [8, 24, 32]), odd: await play(1.6, [8, 19, 35]), fast: await play(1.3, [16, 32]), slow: await play(4, [8, 16]), none: await play(0, []), turn: await play(0, [], { song: { turns: [{ at: 50.5, lift: 6, clear: 2 }] } }), late: await play(2, [8], { gone: [36, 41] }) };
   });
-  const gaps = told.at.slice(1, -2).map((at, i) => at - told.at[i]), text = told.at.map(v => v.toFixed(2)).join(' ');
-  await app.is(`at least eight seconds each, and never more than two times that: ${text}`, told.at[0] > 7.9 && gaps.length > 4 && gaps.every(g => g > 7.9 && g < 16.1));
-  await app.is(`always where a bar begins: ${text}`, told.at.slice(0, -2).every(at => Math.abs(at - Math.round(at / 2) * 2) < .04)); await app.is(`also at 1:00, when it opens up: ${text}`, told.at.some(at => Math.abs(at - 60) < .04));
-  await app.is('the next song brings another photo only when this one had its time', !told.young && told.old);
+  const list = t => t.at.map(v => v.toFixed(2)).join(' '), has = (t, at) => t.at.some(v => Math.abs(v - at) < .04), stays = t => t.at.slice(1).map((v, i) => v - t.at[i]);
+  for (const [name, bar, parts] of [['even', 2, [8, 24, 32]], ['odd', 1.6, [8, 19, 35]], ['fast', 1.3, [16, 32]], ['slow', 4, [8, 16]]]) {
+    const t = told[name]; await app.is(`${name}: always where a bar begins: ${list(t)}`, t.at.length > 14 && t.at.every(v => Math.abs((v - .7) / bar - Math.round((v - .7) / bar)) * bar < .04));
+    await app.is(`${name}: each new part brings a new photo: ${list(t)}`, parts.every(p => has(t, .7 + p * bar))); await app.is(`${name}: a photo stays ${Math.min(...stays(t)).toFixed(1)} to ${Math.max(...stays(t)).toFixed(1)} s`, stays(t).every(v => v > 3.4 && v < 8.3));
+    await app.is(`${name}: the last one had its time, so the next song brings another`, t.next && t.stayed > 3.5 && t.stayed < 12);
+  }
+  await app.is(`two bars of two seconds each time: ${list(told.even)}`, stays(told.even).every(v => Math.abs(v - 4) < .05));
+  await app.is(`without a beat the time decides: ${list(told.none)}`, stays(told.none).every(v => Math.abs(v - 5) < .05)); await app.is(`or a turn of the music: ${list(told.turn)}`, has(told.turn, 50.5));
+  const t = told.late, at = t.at.find(v => v > 36.4); await app.is(`a photo that is not ready in time comes with the next bar: ${list(t)}`, at > 41.3 && at < 43.5 && Math.abs((at - .7) / 2 - Math.round((at - .7) / 2)) < .02);
 });
 
 scene('A photo that lies fills all of the picture, small and on the whole screen, and the way there and back leaves nothing behind', async app => {

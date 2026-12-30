@@ -1,8 +1,8 @@
 // One of the listener's own photos at a time, filling all of the picture, while the camera slowly moves closer, moves away
 // or glides along. It keeps one speed and does not follow the music. The music only decides when the next photo comes.
-import { album, between, ease, mix, moments, pinned, placed, screen, tall } from './photos.js';
+import { album, between, ease, mix, pinned, placed, screen, slides, tall } from './photos.js';
 
-const GAP = .008, FADE = 1.1; // between two photos side by side; seconds in which one takes the place of another
+const GAP = .008, FADE = .8; // between two photos side by side; seconds in which one takes the place of another
 
 /** The part of a photo that a room of this shape shows when it is filled: [of its width, of its height]. */
 const part = (shape, room) => room > shape ? [1, shape / room] : [room / shape, 1];
@@ -47,18 +47,19 @@ void main() {
   const last = () => shots.at(-1);
   // The camera always moves, so new photos only wait until one has taken the place of another.
   const shelf = album(kit, { photos, photo }, () => shots.flatMap(s => s.photos), () => shots.length > 1);
-  const song = moments(outline, { length });
+  // Half of the new photo is there on the beat: a picture that only begins to change then looks late.
+  const song = slides(outline, { length, lead: FADE / 2 });
 
   /** Standing photos are shown in twos where the picture is wide: alone, only a strip of one would be seen. */
   const strip = photo => photo.shape < room * .5;
   const change = () => {
     const one = shelf.take(), two = strip(one) ? shelf.take(strip) : null, [w, h] = part(one.shape, room);
     // A photo of quite another shape than the picture has to be travelled along. The others take turns.
-    const kind = Math.max(1 / w, 1 / h) > 1.45 ? 'along' : ['in', 'along', 'out', 'along'][count++ % 4], ahead = between(song.left ?? 14, 10, 26) + FADE;
+    const kind = Math.max(1 / w, 1 / h) > 1.45 ? 'along' : ['in', 'along', 'out', 'along'][count++ % 4], ahead = between(song.left ?? 5, 4, 26) + FADE;
     side = -side;
     // It ends where there is something to see.
     const way = Math.abs(one.eye[h < w ? 1 : 0]) > .08 ? Math.sign(one.eye[h < w ? 1 : 0]) : h < w ? 1 : side;
-    shots.push({ photos: [one, two].filter(Boolean), kind, way, far: between(1 + .013 * ahead, 1.12, 1.32), ahead, on: 0, speed: 1 / ahead, there: 0 });
+    shots.push({ photos: [one, two].filter(Boolean), kind, way, far: between(1 + .014 * ahead, 1.07, 1.32), ahead, on: 0, speed: 1 / ahead, there: 0 });
   };
 
   return f => {
@@ -66,8 +67,9 @@ void main() {
     if (Math.abs(wide - (glide?.to ?? room)) > .001) { if (f.glide && !f.still && shots.length) glide = { from: room, to: wide, now: 0, time: f.glide }; else { room = wide; glide = null; } }
     if (glide) { glide.now = Math.min(1, glide.now + f.step / glide.time); room = mix(glide.from, glide.to, ease(glide.now)); if (glide.now === 1) glide = null; }
     shelf.load(Math.min(2592, tall() * 1.2)); // it comes closer
-    const { change: due } = song.frame(f);
-    if (!shots.length) { if (shelf.ready) { change(); song.now(); } } else if (due && shelf.ready) change();
+    // While one is still coming, the next one waits.
+    const due = song.frame(f, shelf.ready > 0 && shots.length === 1);
+    if (!shots.length) { if (shelf.ready) { change(); song.now(); } } else if (due) change();
     pace += ((f.playing ? 1 : 0) - pace) * (1 - Math.exp(-f.step / .4)); // it comes to rest when the music is paused
     for (const s of shots) {
       s.there = Math.min(1, s.there + f.step / FADE);
@@ -85,7 +87,7 @@ void main() {
       s.photos.forEach((p, i) => {
         // The second of two goes the other way.
         const [x, y, z] = along(route({ ...s, way: i ? -s.way : s.way, eye: p.eye }, p.shape, w, s.ahead), f.still ? .5 : s.on);
-        print({ t: p.slot, place: [(i - (n - 1) / 2) * (w + GAP), 0, w, 1], size: [f.width, f.height], view: [x, y, z], seen: part(p.shape, w), there: 1 - (1 - s.there) ** 2 });
+        print({ t: p.slot, place: [(i - (n - 1) / 2) * (w + GAP), 0, w, 1], size: [f.width, f.height], view: [x, y, z], seen: part(p.shape, w), there: s.there * s.there * (3 - 2 * s.there) });
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       });
     }
